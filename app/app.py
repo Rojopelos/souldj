@@ -1235,6 +1235,10 @@ def claude_candidates():
          os.path.join(appdata, "npm", "claude.cmd"), os.path.join(local, "Programs", "claude", "claude.exe"),
          os.path.join(local, "Microsoft", "WinGet", "Links", "claude.exe"),
          os.path.join(home, "scoop", "shims", "claude.exe"), "/usr/local/bin/claude", "/opt/homebrew/bin/claude"]
+    # Extensión de Claude Code para VS Code / Cursor / Windsurf (trae su propio ejecutable)
+    for ed in (".vscode", ".vscode-insiders", ".cursor", ".windsurf"):
+        found = glob.glob(os.path.join(home, ed, "extensions", "anthropic.claude-code-*", "resources", "native-binary", "claude*"))
+        c += sorted([f for f in found if not f.endswith((".json", ".md"))], key=lambda f: os.path.getmtime(f), reverse=True)
     # Versión integrada en la app de escritorio de Claude (la más reciente primero)
     for base in (os.path.join(appdata, "Claude", "claude-code"), os.path.join(local, "AnthropicClaude", "claude-code"),
                  os.path.join(home, "Library", "Application Support", "Claude", "claude-code")):
@@ -1278,6 +1282,41 @@ def find_claude():
     for f in claude_candidates():
         if f and os.path.isfile(f):
             return f
+    return deep_find_claude()
+
+
+_DEEP = {"hecho": False, "ruta": None}
+
+
+def deep_find_claude(limit_s=15):
+    """Último recurso: busca claude.exe por la carpeta de usuario (una vez por sesión) y guarda la ruta."""
+    if _DEEP["hecho"]:
+        return _DEEP["ruta"]
+    _DEEP["hecho"] = True
+    home = os.path.expanduser("~")
+    target = "claude.exe" if os.name == "nt" else "claude"
+    skip = {"node_modules", ".git", "Music", "Videos", "Pictures", "OneDrive", "Downloads", "Documents", "Documentos",
+            "__pycache__", "Cache", "Code Cache", "GPUCache", "Temp", "site-packages", ".cargo", ".rustup", ".nuget",
+            ".android", ".platformio", "Packages", "Microsoft", "Google", "Mozilla"}
+    t0 = time.time()
+    for root, dirs, files in os.walk(home):
+        if time.time() - t0 > limit_s:
+            break
+        if root[len(home):].count(os.sep) >= 8:
+            dirs[:] = []
+        dirs[:] = [d for d in dirs if d not in skip and not d.startswith("$")]
+        if target in files:
+            f = os.path.join(root, target)
+            try:
+                out = subprocess.run([f, "--version"], capture_output=True, timeout=20,
+                                     creationflags=0x08000000 if os.name == "nt" else 0)
+                if b"Claude Code" in out.stdout:
+                    _DEEP["ruta"] = f
+                    CFG["claude_exe"] = f
+                    save_config()
+                    return f
+            except Exception:
+                pass
     return None
 
 
@@ -1527,6 +1566,8 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/cuenta":
             json_response(self, cuenta_leer())
         elif p == "/api/ia_estado":
+            if "forzar=1" in (urlparse(self.path).query or ""):
+                _DEEP["hecho"] = False
             json_response(self, ia_estado())
         elif p == "/api/estado":
             with LOCK:

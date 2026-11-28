@@ -160,7 +160,7 @@
   <div class="card" id="ia_card">
     <h2>Estado de la IA (Claude Code)</h2>
     <div id="ia_checks" class="muted">Comprobando…</div>
-    <div class="bar"><button class="small" onclick="iaComprobar()">↻ Comprobar</button><button class="small" id="ia_btn_skill" onclick="iaInstalarSkill()" style="display:none">Instalar skill</button><span id="ia_msg" class="muted"></span></div>
+    <div class="bar"><button class="small" onclick="iaComprobar(true)">↻ Comprobar</button><button class="small" id="ia_btn_skill" onclick="iaInstalarSkill()" style="display:none">Instalar skill</button><span id="ia_msg" class="muted"></span></div>
     <div id="ia_ruta_box" style="display:none; margin-top:8px">
       <div class="bar"><input id="ia_ruta" placeholder="Ruta de claude.exe (p. ej. C:\Users\tu_usuario\.local\bin\claude.exe)" style="flex:1; min-width:320px"><button class="small" onclick="iaGuardarRuta()">Usar esta ruta</button></div>
       <div class="muted" id="ia_buscado" style="font-size:12px; margin-top:4px"></div>
@@ -443,12 +443,13 @@ function initForm(){
   validarForm();
 }
 let IA = {ok:false};
-async function iaComprobar(){
-  const s = await api("/api/ia_estado");
+async function iaComprobar(forzar){
+  if (forzar) $("ia_checks").innerHTML = '<span class="muted">Buscando Claude Code en este PC (puede tardar unos segundos)…</span>';
+  const s = await api("/api/ia_estado" + (forzar ? "?forzar=1" : ""));
   const ck = (ok, txt, fix) => `<div>${ok?'<span class="ok">✔</span>':'<span class="err">✖</span>'} ${txt}${!ok&&fix?` <span class="muted">— ${fix}</span>`:""}</div>`;
   $("ia_checks").innerHTML =
     ck(s.claude, s.claude?`Claude Code instalado${s.version?" ("+esc(s.version)+")":""} <span class="muted">· ${esc(s.ruta)}</span>`:"Claude Code no encontrado", "instálalo (ver abajo) o indica dónde está el ejecutable") +
-    ck(s.sesion, s.sesion?"Sesión iniciada en Claude Code":"Sin sesión detectada", "abre una terminal, escribe claude e inicia sesión") +
+    ck(s.sesion, s.sesion?"Cuenta de Claude detectada en este PC":"Sin cuenta de Claude detectada", "abre una terminal, escribe claude e inicia sesión") +
     ck(s.skill, s.skill?"Skill souldj-listas instalada":"Skill souldj-listas sin instalar", s.skill_incluida?"pulsa Instalar skill":"reinstala SoulDJ");
   $("ia_btn_skill").style.display = (!s.skill && s.skill_incluida) ? "" : "none";
   $("ia_ruta_box").style.display = s.claude ? "none" : "";

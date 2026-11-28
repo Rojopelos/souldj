@@ -43,6 +43,7 @@ DEFAULT_CONFIG = {
     "carpeta_por_lista": False,
     "extra_args": [],
     "claude_exe": "",
+    "ventana_app": True,
 }
 
 for d in (LOG_DIR, TMP_DIR, STATE_DIR, LISTS_DIR, REQ_DIR):
@@ -1824,6 +1825,38 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
 
+def find_app_browser():
+    """Chrome o Edge (o Brave) para abrir SoulDJ como aplicación, sin pestañas ni barra de direcciones."""
+    if os.name == "nt":
+        roots = [os.environ.get(k, "") for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
+        rels = [r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe",
+                r"BraveSoftware\Brave-Browser\Application\brave.exe"]
+        for rel in rels:
+            for r in roots:
+                f = os.path.join(r, rel)
+                if r and os.path.isfile(f):
+                    return f
+        return None
+    for n in ("google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"):
+        p = shutil.which(n)
+        if p:
+            return p
+    mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    return mac if os.path.isfile(mac) else None
+
+
+def open_app_window(url):
+    """Abre la interfaz en una ventana de aplicación maximizada; si no hay Chrome/Edge, en el navegador normal."""
+    exe = find_app_browser() if CFG.get("ventana_app", True) else None
+    if exe:
+        try:
+            subprocess.Popen([exe, "--app=" + url, "--start-maximized"], close_fds=True)
+            return
+        except Exception:
+            pass
+    webbrowser.open(url)
+
+
 def main():
     if not os.path.exists(CFG["sockseek"]):
         print("No encuentro sockseek.exe en", CFG["sockseek"], "- edita app\\config.json")
@@ -1832,7 +1865,7 @@ def main():
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = "http://127.0.0.1:%d/" % port
     print("SoulDJ funcionando en", url, "(cierra esta ventana para salir)")
-    threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    threading.Timer(1.0, lambda: open_app_window(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

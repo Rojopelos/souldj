@@ -1,7 +1,9 @@
 # Manual de uso
 
 Abre SoulDJ con el acceso directo o con `iniciar_app.bat`. Se abre una ventana negra, que tiene que quedarse abierta
-mientras uses la app, y el navegador en `http://127.0.0.1:8765`.
+mientras uses la app, y la interfaz en una ventana de aplicación maximizada (Chrome o Edge en modo `--app`, sin
+pestañas ni barra de direcciones). Si no tienes Chrome ni Edge, se abre en tu navegador normal; también puedes entrar
+en `http://127.0.0.1:8765`. Para volver a la pestaña normal, pon `"ventana_app": false` en `app/config.json`.
 
 ## Primer arranque: cuenta de Soulseek
 

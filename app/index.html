@@ -9,13 +9,14 @@
           --ok:#3ecf8e; --warn:#f5b342; --err:#ff6b6b; --alt:#b48cff; }
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
-  header { position:sticky; top:0; z-index:5; background:var(--panel); border-bottom:1px solid var(--line); padding:10px 18px 0; }
-  h1 { font-size:17px; margin:0 18px 0 0; display:inline-block; }
+  header { position:sticky; top:0; z-index:5; background:var(--panel); border-bottom:1px solid var(--line); padding:0 18px; display:flex; align-items:stretch; gap:22px; min-height:64px; }
+  header .right { margin-left:auto; display:flex; align-items:center; gap:14px; }
+  h1 { font-size:30px; line-height:1; margin:0; align-self:center; letter-spacing:-.5px; font-weight:700; }
   h1 span { color:var(--acc); }
-  .tabs { display:inline-flex; gap:2px; vertical-align:bottom; }
+  .tabs { display:flex; gap:2px; align-self:flex-end; }
   .tab { padding:9px 16px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; cursor:pointer; color:var(--muted); }
   .tab.on { background:var(--bg); border-color:var(--line); color:var(--text); }
-  .status { float:right; color:var(--muted); font-size:13px; padding-top:8px; }
+  .status { color:var(--muted); font-size:13px; }
   section { display:none; padding:16px 18px 60px; }
   section.on { display:block; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px; max-width:1100px; }
@@ -104,11 +105,10 @@
 <header>
   <h1><span>Soul</span>DJ</h1>
   <div class="tabs">
-    <div class="tab" data-tab="origen">1 · Origen de la música</div>
-    <div class="tab on" data-tab="desc">2 · Descargas</div>
+    <div class="tab" data-tab="origen">Origen de las pistas</div>
+    <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <span class="status" id="status">—</span>
-  <span style="float:right; margin:6px 14px 0 0"><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button></span>
+  <div class="right"><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="status" id="status">—</span></div>
 </header>
 <div id="login" style="display:none; position:fixed; inset:0; z-index:50; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
   <div class="card" style="width:460px; max-width:92vw">
@@ -161,6 +161,11 @@
     <h2>Estado de la IA (Claude Code)</h2>
     <div id="ia_checks" class="muted">Comprobando…</div>
     <div class="bar"><button class="small" onclick="iaComprobar()">↻ Comprobar</button><button class="small" id="ia_btn_skill" onclick="iaInstalarSkill()" style="display:none">Instalar skill</button><span id="ia_msg" class="muted"></span></div>
+    <div id="ia_ruta_box" style="display:none; margin-top:8px">
+      <div class="bar"><input id="ia_ruta" placeholder="Ruta de claude.exe (p. ej. C:\Users\tu_usuario\.local\bin\claude.exe)" style="flex:1; min-width:320px"><button class="small" onclick="iaGuardarRuta()">Usar esta ruta</button></div>
+      <div class="muted" id="ia_buscado" style="font-size:12px; margin-top:4px"></div>
+      <div class="muted" style="font-size:12px; margin-top:4px">Ojo: la app de escritorio de Claude (chat) no es lo mismo que Claude Code. SoulDJ necesita Claude Code, que se instala con el comando de abajo. Para saber dónde está, abre PowerShell y escribe <code>where.exe claude</code>.</div>
+    </div>
     <details id="ia_help"><summary class="muted" style="cursor:pointer">Cómo configurarlo a mano</summary>
       <ol class="muted" style="line-height:1.8">
         <li>Instala Claude Code: abre <b>PowerShell</b> y ejecuta <code>irm https://claude.ai/install.ps1 | iex</code></li>
@@ -442,15 +447,18 @@ async function iaComprobar(){
   const s = await api("/api/ia_estado");
   const ck = (ok, txt, fix) => `<div>${ok?'<span class="ok">✔</span>':'<span class="err">✖</span>'} ${txt}${!ok&&fix?` <span class="muted">— ${fix}</span>`:""}</div>`;
   $("ia_checks").innerHTML =
-    ck(s.claude, `Claude Code ${s.claude?"instalado"+(s.version?" ("+esc(s.version)+")":""):"no encontrado"}`, "instálalo (ver abajo)") +
+    ck(s.claude, s.claude?`Claude Code instalado${s.version?" ("+esc(s.version)+")":""} <span class="muted">· ${esc(s.ruta)}</span>`:"Claude Code no encontrado", "instálalo (ver abajo) o indica dónde está el ejecutable") +
     ck(s.sesion, s.sesion?"Sesión iniciada en Claude Code":"Sin sesión detectada", "abre una terminal, escribe claude e inicia sesión") +
     ck(s.skill, s.skill?"Skill souldj-listas instalada":"Skill souldj-listas sin instalar", s.skill_incluida?"pulsa Instalar skill":"reinstala SoulDJ");
   $("ia_btn_skill").style.display = (!s.skill && s.skill_incluida) ? "" : "none";
+  $("ia_ruta_box").style.display = s.claude ? "none" : "";
+  if (!s.claude && s.buscado) $("ia_buscado").textContent = "He buscado en: " + s.buscado.join(" · ");
   IA.ok = s.claude && s.skill;
   $("ia_help").open = !IA.ok;
   cargarPeticiones();
   return s;
 }
+async function iaGuardarRuta(){ const r = await api("/api/config",{claude_exe:$("ia_ruta").value.trim()}); $("ia_msg").innerHTML = r.error?`<span class="err">${esc(r.error)}</span>`:""; iaComprobar(); }
 async function iaInstalarSkill(){ const r = await api("/api/ia_instalar_skill",{}); $("ia_msg").innerHTML = r.error?`<span class="err">${esc(r.error)}</span>`:'<span class="ok">Skill instalada ✔</span>'; iaComprobar(); }
 async function iaGenerar(f){ const r = await api("/api/ia_generar",{fichero:f}); if (r.error) $("g_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; cargarPeticiones(); }
 async function abrirListaCreada(a){ await cargarListas(); $("lista").value = a; showTab("desc"); await cargar(); }

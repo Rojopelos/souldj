@@ -8,7 +8,7 @@ SoulDJ - Descargas Soulseek para DJ (usa sockseek.exe por debajo)
 Solo usa la librería estándar de Python.
 """
 import base64, urllib.request, urllib.parse, urllib.error
-import csv, json, os, queue, re, shutil, subprocess, sys, threading, time, traceback, unicodedata, uuid, webbrowser
+import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time, traceback, unicodedata, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -42,6 +42,7 @@ DEFAULT_CONFIG = {
     "spotify_secret": "",
     "carpeta_por_lista": False,
     "extra_args": [],
+    "claude_exe": "",
 }
 
 for d in (LOG_DIR, TMP_DIR, STATE_DIR, LISTS_DIR, REQ_DIR):
@@ -1223,16 +1224,71 @@ SKILL_INSTALLED = os.path.join(os.path.expanduser("~"), ".claude", "skills", SKI
 IA_JOBS = {}   # fichero de petición -> {"estado", "salida", "inicio", "fin", "coste"}
 
 
+def claude_candidates():
+    """Lugares habituales de Claude Code en Windows, macOS y Linux."""
+    home = os.path.expanduser("~")
+    appdata = os.environ.get("APPDATA", os.path.join(home, "AppData", "Roaming"))
+    local = os.environ.get("LOCALAPPDATA", os.path.join(home, "AppData", "Local"))
+    c = [os.path.join(home, ".local", "bin", "claude.exe"), os.path.join(home, ".local", "bin", "claude"),
+         os.path.join(home, ".claude", "local", "claude.exe"), os.path.join(home, ".claude", "local", "claude"),
+         os.path.join(appdata, "npm", "claude.cmd"), os.path.join(local, "Programs", "claude", "claude.exe"),
+         os.path.join(local, "Microsoft", "WinGet", "Links", "claude.exe"),
+         os.path.join(home, "scoop", "shims", "claude.exe"), "/usr/local/bin/claude", "/opt/homebrew/bin/claude"]
+    # Versión integrada en la app de escritorio de Claude (la más reciente primero)
+    for base in (os.path.join(appdata, "Claude", "claude-code"), os.path.join(local, "AnthropicClaude", "claude-code"),
+                 os.path.join(home, "Library", "Application Support", "Claude", "claude-code")):
+        found = glob.glob(os.path.join(base, "*", "claude.exe")) + glob.glob(os.path.join(base, "*", "claude"))
+        c += sorted(found, key=lambda f: os.path.getmtime(f), reverse=True)
+    return c
+
+
+def user_path_dirs():
+    """PATH del usuario guardado en el registro: incluye lo instalado después de abrir SoulDJ."""
+    if os.name != "nt":
+        return []
+    dirs = []
+    try:
+        import winreg
+        for root, key in ((winreg.HKEY_CURRENT_USER, r"Environment"),
+                          (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+            try:
+                with winreg.OpenKey(root, key) as k:
+                    val = winreg.QueryValueEx(k, "Path")[0]
+                    dirs += [os.path.expandvars(d) for d in val.split(";") if d]
+            except OSError:
+                pass
+    except Exception:
+        pass
+    return dirs
+
+
 def find_claude():
+    manual = CFG.get("claude_exe")
+    if manual and os.path.isfile(manual):
+        return manual
     p = shutil.which("claude")
     if p:
         return p
-    home = os.path.expanduser("~")
-    for c in (os.path.join(home, ".local", "bin", "claude.exe"), os.path.join(home, ".local", "bin", "claude"),
-              os.path.join(os.environ.get("APPDATA", ""), "npm", "claude.cmd")):
-        if c and os.path.exists(c):
-            return c
+    for d in user_path_dirs():
+        for n in ("claude.exe", "claude.cmd", "claude"):
+            f = os.path.join(d, n)
+            if os.path.isfile(f):
+                return f
+    for f in claude_candidates():
+        if f and os.path.isfile(f):
+            return f
     return None
+
+
+def claude_logged_in():
+    home = os.path.expanduser("~")
+    if os.environ.get("ANTHROPIC_API_KEY") or os.path.exists(os.path.join(home, ".claude", ".credentials.json")):
+        return True
+    try:  # En Windows la sesión puede guardarse en el almacén de credenciales; ~/.claude.json guarda la cuenta
+        with open(os.path.join(home, ".claude.json"), encoding="utf-8") as f:
+            return '"oauthAccount"' in f.read()
+    except Exception:
+        return False
 
 
 def ia_estado():
@@ -1243,14 +1299,14 @@ def ia_estado():
             out = subprocess.run([exe, "--version"], capture_output=True, timeout=30,
                                  creationflags=0x08000000 if os.name == "nt" else 0)
             ver = decode(out.stdout).strip().splitlines()[0][:60] if out.stdout else None
-        except Exception as e:
+        except Exception:
             ver = None
     home = os.path.expanduser("~")
-    logged = os.path.exists(os.path.join(home, ".claude", ".credentials.json")) or bool(os.environ.get("ANTHROPIC_API_KEY"))
+    buscado = ["PATH"] + [f.replace(home, "~") for f in claude_candidates()[:6]]
     return {"claude": bool(exe), "ruta": exe, "version": ver,
             "skill": os.path.exists(os.path.join(SKILL_INSTALLED, "SKILL.md")),
             "skill_incluida": os.path.exists(os.path.join(SKILL_BUNDLED, "SKILL.md")),
-            "sesion": logged, "ruta_skill": SKILL_INSTALLED}
+            "sesion": claude_logged_in(), "ruta_skill": SKILL_INSTALLED, "buscado": buscado}
 
 
 def ia_instalar_skill():
@@ -1650,6 +1706,11 @@ class Handler(BaseHTTPRequestHandler):
                 CFG["subcarpetas_por_ano"] = bool(b["subcarpetas_por_ano"])
             if "carpeta_por_lista" in b:
                 CFG["carpeta_por_lista"] = bool(b["carpeta_por_lista"])
+            if "claude_exe" in b:
+                ruta = (b["claude_exe"] or "").strip().strip('"')
+                if ruta and not os.path.isfile(ruta):
+                    return json_response(self, {"error": "No existe ese archivo: %s" % ruta})
+                CFG["claude_exe"] = ruta
             if b.get("spotify_id") is not None:
                 CFG["spotify_id"] = b["spotify_id"].strip()
             if b.get("spotify_secret"):

@@ -1,0 +1,14 @@
+# Datos y configuración local de cada usuario
+sockseek.exe
+sockseek.conf
+app/config.json
+app/estado/
+app/logs/
+app/tmp/
+estado/
+listas/
+peticiones/
+Descargas Auto/
+informe_*.csv
+__pycache__/
+*.pyc

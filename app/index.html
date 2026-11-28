@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SoulDJ · Descargas Soulseek</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#111418; --panel:#1a1f26; --line:#2a313b; --text:#e6e9ee; --muted:#8b95a3; --acc:#4fb3ff;
+          --ok:#3ecf8e; --warn:#f5b342; --err:#ff6b6b; --alt:#b48cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; z-index:5; background:var(--panel); border-bottom:1px solid var(--line); padding:10px 18px 0; }
+  h1 { font-size:17px; margin:0 18px 0 0; display:inline-block; }
+  h1 span { color:var(--acc); }
+  .tabs { display:inline-flex; gap:2px; vertical-align:bottom; }
+  .tab { padding:9px 16px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; cursor:pointer; color:var(--muted); }
+  .tab.on { background:var(--bg); border-color:var(--line); color:var(--text); }
+  .status { float:right; color:var(--muted); font-size:13px; padding-top:8px; }
+  section { display:none; padding:16px 18px 60px; }
+  section.on { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px; max-width:1100px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:3px; }
+  select, input, button, textarea { font:inherit; color:var(--text); background:#232a33; border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  input[type=text], input[type=number], select, textarea { width:100%; }
+  input[type=checkbox] { width:auto; accent-color:var(--acc); }
+  button { cursor:pointer; white-space:nowrap; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#08121c; border-color:var(--acc); font-weight:600; }
+  button.danger { border-color:var(--err); color:var(--err); }
+  button.small { padding:3px 8px; font-size:12px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  .bar .grow { flex:1; min-width:220px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .err { color:var(--err); font-size:12px; }
+  .ok { color:var(--ok); }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; color:var(--muted); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--line); padding:8px 6px; }
+  td { border-bottom:1px solid var(--line); padding:7px 6px; vertical-align:top; }
+  tr.track:hover td { background:#161b21; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:20px; font-size:12px; white-space:nowrap; border:1px solid var(--line); }
+  .s-descargado { color:var(--ok); border-color:var(--ok); }
+  .s-buscando, .s-descargando, .s-en_cola { color:var(--acc); border-color:var(--acc); }
+  .s-encontrado { color:var(--acc); }
+  .s-solo_versiones { color:var(--alt); border-color:var(--alt); }
+  .s-no_encontrado, .s-error { color:var(--err); border-color:var(--err); }
+  .versions td { background:#0d1014; padding:0; }
+  .vlist { padding:6px 10px 10px 40px; }
+  .vrow { display:grid; grid-template-columns: 160px 1fr 120px 90px 70px 110px; gap:8px; align-items:center; padding:4px 0; border-bottom:1px dashed #222a33; font-size:13px; }
+  .vrow .fn { word-break:break-all; }
+  .cat { font-size:11px; padding:1px 7px; border-radius:4px; background:#232a33; }
+  .cat-extended, .cat-original, .cat-plain { background:#173528; color:var(--ok); }
+  .cat-radio { background:#2f2a14; color:var(--warn); }
+  .cat-remix, .cat-edit, .cat-vip, .cat-bootleg, .cat-dub { background:#271c3d; color:var(--alt); }
+  .best { outline:1px solid var(--ok); border-radius:4px; }
+  .req { color:var(--warn); font-size:11px; }
+  .filters button.on { border-color:var(--acc); color:var(--acc); }
+  .retry { display:none; gap:6px; margin-top:6px; }
+  .retry input { width:170px; padding:3px 6px; font-size:12px; }
+  .counts span { margin-right:14px; }
+  .prog { margin-top:5px; width:150px; }
+  .prog .track2 { height:6px; background:#232a33; border-radius:4px; overflow:hidden; }
+  .prog .fill { height:100%; background:linear-gradient(90deg, var(--acc), var(--ok)); transition:width .8s; }
+  .prog .txt { font-size:11px; color:var(--muted); margin-top:2px; white-space:nowrap; }
+  .reqlist div { padding:6px 0; border-bottom:1px dashed var(--line); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; max-width:1100px; margin-bottom:16px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; cursor:pointer; transition:.15s; }
+  .tile:hover { border-color:var(--acc); transform:translateY(-1px); }
+  .tile.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .tile .ic { font-size:26px; }
+  .tile b { display:block; margin:6px 0 2px; font-size:15px; }
+  .tile span { color:var(--muted); font-size:12px; }
+  .sub { display:none; }
+  .sub.on { display:block; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-bottom:10px; }
+  .seg button { border:none; border-radius:0; background:#232a33; }
+  .seg button.on { background:var(--acc); color:#08121c; font-weight:600; }
+  .toprow { display:flex; gap:14px; align-items:stretch; flex-wrap:wrap; }
+  .toprow > .card { margin-bottom:14px; }
+  .toprow > .card.cfg { flex:0 1 1100px; }
+  .player { flex:1 1 360px; min-width:340px; max-width:none; display:flex; flex-direction:column; justify-content:center; gap:10px;
+            background:linear-gradient(135deg,#1a1f26,#141a22); }
+  .display { background:#070a0d; border:1px solid #23303c; border-radius:8px; padding:10px 14px; font-family:Consolas, "Courier New", monospace; overflow:hidden; }
+  .display .t1 { color:#7fd4ff; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .display .t2 { color:#3ecf8e; font-size:12px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .display .t3 { color:#56606c; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; }
+  .pctrl { display:flex; align-items:center; gap:8px; }
+  .pbtn { width:38px; height:38px; border-radius:50%; padding:0; font-size:15px; display:inline-flex; align-items:center; justify-content:center; }
+  .pbtn.main { width:46px; height:46px; background:var(--acc); color:#08121c; border-color:var(--acc); font-size:18px; }
+  .seek { flex:1; accent-color:var(--acc); width:100%; }
+  .vol { width:80px; accent-color:var(--acc); }
+  .stars span { cursor:pointer; color:#3a4350; font-size:15px; }
+  .stars span.on { color:#f5b342; }
+  .stars span:hover { color:#ffd27a; }
+  .bk { font-family:Consolas, monospace; font-size:12px; white-space:nowrap; }
+  .bk b { color:var(--ok); font-weight:600; }
+  .playbtn { padding:1px 7px; font-size:11px; margin-right:6px; border-radius:50%; }
+  tr.playing td { background:#12202b !important; }
+  code { background:#0d1014; padding:1px 6px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Soul</span>DJ</h1>
+  <div class="tabs">
+    <div class="tab" data-tab="origen">1 · Origen de la música</div>
+    <div class="tab on" data-tab="desc">2 · Descargas</div>
+  </div>
+  <span class="status" id="status">—</span>
+  <span style="float:right; margin:6px 14px 0 0"><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button></span>
+</header>
+<div id="login" style="display:none; position:fixed; inset:0; z-index:50; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
+  <div class="card" style="width:460px; max-width:92vw">
+    <h2 style="font-size:18px">🔑 Tu cuenta de Soulseek</h2>
+    <p class="muted" style="margin-top:0">SoulDJ se conecta a Soulseek con esta cuenta. Si el usuario no existe, Soulseek lo crea automáticamente la primera vez que entras. Se recomienda una cuenta solo para SoulDJ, distinta de la que usas en el programa de Soulseek.</p>
+    <label>Usuario</label><input type="text" id="lg_user" autocomplete="off">
+    <label style="margin-top:8px">Contraseña</label>
+    <div class="bar" style="margin:0"><input type="password" id="lg_pass" class="grow"><button class="small" onclick="$('lg_pass').type = $('lg_pass').type==='password'?'text':'password'">👁</button></div>
+    <div class="bar"><button class="small" onclick="generarCuenta()">🎲 Generar usuario y contraseña</button></div>
+    <div id="lg_msg" class="muted" style="min-height:18px"></div>
+    <div class="bar" style="justify-content:flex-end">
+      <button onclick="cerrarCuenta()" id="lg_cancel">Cancelar</button>
+      <button onclick="probarCuenta()">Probar conexión</button>
+      <button class="primary" onclick="guardarCuenta()">Guardar</button>
+    </div>
+    <p class="muted" style="margin-bottom:0">Se guarda solo en tu PC, en <code id="lg_file">sockseek.conf</code>.</p>
+  </div>
+</div>
+
+<!-- 1. ORIGEN -->
+<section id="origen">
+  <div class="tiles">
+    <div class="tile" data-sub="o_ia"><div class="ic">🤖</div><b>IA · Lista de éxitos</b><span>Estilo, años y ejemplos; Claude investiga y crea la lista</span></div>
+    <div class="tile" data-sub="o_pl"><div class="ic">🎧</div><b>Playlist</b><span>Spotify, Amazon, Deezer, YouTube Music, Apple, SoundCloud, Tidal, Beatport, Billboard</span></div>
+    <div class="tile" data-sub="o_man"><div class="ic">🔎</div><b>Búsqueda manual</b><span>Busca un tema concreto en Soulseek</span></div>
+    <div class="tile" data-sub="o_txt"><div class="ic">📋</div><b>Pegar lista / CSV</b><span>Texto "Artista - Título" o archivo CSV</span></div>
+  </div>
+
+  <!-- IA -->
+  <div class="sub" id="o_ia">
+  <div class="card">
+    <h2>🤖 ¿Qué quieres buscar?</h2>
+    <div class="grid">
+      <div><label>Estilo / tipo de música</label><input type="text" id="g_estilo" placeholder="p. ej. música comercial latina, tech house..."></div>
+      <div><label>Año inicial</label><input type="number" id="g_desde" value="2022"></div>
+      <div><label>Año final</label><input type="number" id="g_hasta" value="2026"></div>
+      <div><label>Resultados por año</label><input type="number" id="g_por" value="20" min="1" max="100"></div>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <div><label>Ejemplo 1</label><input type="text" id="g_e1" placeholder="p. ej. un artista"></div>
+      <div><label>Ejemplo 2</label><input type="text" id="g_e2" placeholder="otro artista o tema"></div>
+      <div><label>Ejemplo 3</label><input type="text" id="g_e3" placeholder="otro más (opcional)"></div>
+      <div><label>Nombre de la lista (opcional)</label><input type="text" id="g_nombre" placeholder="se genera solo"></div>
+    </div>
+    <div style="margin-top:10px"><label>Notas (opcional)</label><textarea id="g_notas" rows="2" placeholder="p. ej. solo España, sin temas en inglés, incluir remixes conocidos..."></textarea></div>
+    <div class="bar"><button class="primary" id="g_btn" onclick="crearPeticion()">Crear petición</button><span id="g_total" class="muted"></span><span id="g_msg" class="muted"></span></div>
+    <p class="muted">Al crearla, pulsa <b>⚡ Generar con Claude</b> en la lista de peticiones: Claude Code investiga los éxitos y deja la lista en <code>listas</code>. También puedes abrir Claude y escribir <code>/souldj-listas</code>.</p>
+  </div>
+  <div class="card" id="ia_card">
+    <h2>Estado de la IA (Claude Code)</h2>
+    <div id="ia_checks" class="muted">Comprobando…</div>
+    <div class="bar"><button class="small" onclick="iaComprobar()">↻ Comprobar</button><button class="small" id="ia_btn_skill" onclick="iaInstalarSkill()" style="display:none">Instalar skill</button><span id="ia_msg" class="muted"></span></div>
+    <details id="ia_help"><summary class="muted" style="cursor:pointer">Cómo configurarlo a mano</summary>
+      <ol class="muted" style="line-height:1.8">
+        <li>Instala Claude Code: abre <b>PowerShell</b> y ejecuta <code>irm https://claude.ai/install.ps1 | iex</code></li>
+        <li>Abre una terminal nueva, escribe <code>claude</code> e inicia sesión con tu cuenta de Claude (Pro o Max) la primera vez.</li>
+        <li>Pulsa <b>Instalar skill</b> aquí arriba (copia la skill <code>souldj-listas</code> a <code>%USERPROFILE%\.claude\skills</code>).</li>
+        <li>Pulsa <b>↻ Comprobar</b>. Con todo en verde, el botón ⚡ de cada petición genera la lista solo.</li>
+      </ol>
+      <p class="muted">El instalador de SoulDJ hace estos pasos por ti si marcas las casillas de Claude Code y de la skill.</p>
+    </details>
+  </div>
+  <div class="card"><h2>Peticiones</h2><div class="reqlist" id="reqlist"><span class="muted">—</span></div></div>
+  </div>
+
+  <!-- PLAYLIST -->
+  <div class="sub" id="o_pl">
+  <div class="card">
+    <div class="seg"><button class="on" data-pl="sp">Marcador (todos los servicios)</button><button data-pl="am">Amazon Music: alternativas</button></div>
+    <div id="pl_sp">
+      <p style="margin-top:0"><b>Sin API ni Premium:</b> se lee directamente la página de la playlist con un botón para tu barra de marcadores. El mismo botón funciona en <b>Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport y Billboard</b>.</p>
+      <ol style="line-height:1.9">
+        <li>Arrastra este botón a la barra de marcadores de Chrome (si no la ves: <code>Ctrl+Mayús+B</code>): <a id="bm_spotify" class="bmlink" href="#" onclick="event.preventDefault(); this.textContent='↑ Arrástrame a la barra de marcadores'" title="Arrástralo a la barra de marcadores" style="display:inline-block; margin-left:6px; padding:5px 12px; border-radius:6px; background:#1ed760; color:#08121c; font-weight:600; text-decoration:none">📥 SoulDJ</a></li>
+        <li>Abre la playlist o el álbum en la web del servicio (open.spotify.com, music.amazon.es, deezer.com, music.youtube.com, music.apple.com, soundcloud.com, tidal.com, beatport.com o billboard.com) y espera a que cargue.</li>
+        <li>Pulsa el marcador: bajará solo por la lista y abrirá SoulDJ con los temas listos para revisar.</li>
+      </ol>
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Método avanzado: importar por enlace con la API de Spotify</summary>
+      <div class="bar" style="margin-top:8px">
+        <input type="text" class="grow" id="sp_url" placeholder="https://open.spotify.com/playlist/... (o un álbum)">
+        <input type="text" id="sp_nombre" placeholder="Nombre (opcional)" style="width:200px">
+        <button onclick="importarSpotify()">Importar</button>
+        <button class="small" onclick="toggleSp()">⚙ Clave</button>
+      </div>
+      <div id="sp_msg" class="muted"></div>
+      <div id="sp_cfg" style="display:none; margin-top:10px" class="card">
+        <p class="muted" style="margin-top:0">Necesita una clave de developer.spotify.com/dashboard (Create app, Redirect URI <code>http://127.0.0.1:8766/callback</code>, Web API) y cuenta Premium. Pega aquí Client ID y Client Secret.</p>
+        <div class="bar"><input type="text" id="sp_id" placeholder="Client ID" style="width:300px"><input type="password" id="sp_secret" placeholder="Client Secret" style="width:300px"><button onclick="guardarSpotify()">Guardar</button><span id="sp_state" class="muted"></span></div>
+      </div>
+      </details>
+    </div>
+    <div id="pl_am" style="display:none">
+      <p style="margin-top:0">Amazon Music no tiene API, así que se lee directamente de la página con un botón para tu barra de marcadores:</p>
+      <ol style="line-height:1.9">
+        <li>Arrastra este botón a la barra de marcadores de Chrome (si no la ves: <code>Ctrl+Mayús+B</code>):
+            <a id="bm_amazon" class="bmlink" href="#" onclick="event.preventDefault(); this.textContent='↑ Arrástrame a la barra de marcadores'" title="Arrástralo a la barra de marcadores" style="display:inline-block; margin-left:6px; padding:5px 12px; border-radius:6px; background:#25d1da; color:#08121c; font-weight:600; text-decoration:none">📥 SoulDJ</a></li>
+        <li>Abre en Chrome la página de Amazon Music que quieras: una playlist, un álbum o las canciones de un artista.</li>
+        <li>Pulsa el marcador. Bajará solo por la página para cargar todos los temas y abrirá SoulDJ con la lista lista para revisar.</li>
+      </ol>
+      <p class="muted">Tiene que estar abierto SoulDJ (esta ventana negra) mientras lo usas. Alternativa: exportar a CSV en tunemymusic.com y cargarlo en 📋 Pegar lista / CSV.</p>
+    </div>
+  </div>
+  </div>
+
+  <!-- MANUAL -->
+  <div class="sub" id="o_man">
+  <div class="card">
+    <h2>🔎 Buscar en Soulseek</h2>
+    <div class="bar">
+      <input type="text" class="grow" id="q" placeholder="Artista - Título (p. ej. Mau P - Drugs From Amsterdam)" onkeydown="if(event.key==='Enter')buscarLibre()">
+      <button class="primary" onclick="buscarLibre()">Buscar</button>
+      <button class="small" onclick="borrarLibre()">Limpiar resultados</button>
+    </div>
+    <p class="muted">Se guarda en la carpeta de descargas con el nombre original del archivo que elijas.</p>
+  </div>
+  <table><thead><tr><th>Búsqueda</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:150px">Versiones</th></tr></thead><tbody id="tbl"></tbody></table>
+  </div>
+
+  <!-- TEXTO / CSV -->
+  <div class="sub" id="o_txt">
+  <div class="card">
+    <h2>📋 Pegar lista o cargar CSV</h2>
+    <div class="bar">
+      <input type="text" id="tx_nombre" placeholder="Nombre de la lista" style="width:260px">
+      <label class="small" style="margin:0"><input type="file" id="tx_file" accept=".csv,.txt,.tsv" onchange="leerArchivo(this)" style="width:auto"></label>
+    </div>
+    <textarea id="tx_texto" rows="12" placeholder="Una línea por tema:&#10;Bad Bunny - DtMF&#10;Mau P - Like I Like It (Extended Mix)&#10;&#10;…o pega aquí un CSV exportado (Exportify, TuneMyMusic, Soundiiz…)"></textarea>
+    <div class="bar"><button class="primary" onclick="importarTexto()">Crear lista</button><span id="tx_msg" class="muted"></span></div>
+  </div>
+  </div>
+</section>
+
+<!-- 3. DESCARGAS -->
+<section id="desc" class="on">
+ <div class="toprow">
+  <div class="card cfg">
+    <div class="bar">
+      <div style="min-width:260px"><label>Lista</label><select id="lista"></select></div>
+      <button onclick="cargar()" style="margin-top:18px">Cargar lista</button>
+      <button class="small" onclick="abrir('listas')" style="margin-top:18px">Carpeta de listas</button>
+    </div>
+    <div class="bar">
+      <div class="grow"><label>Carpeta de descargas</label><input type="text" id="carpeta" onchange="guardarConfig()"></div>
+      <button onclick="examinar()" style="margin-top:18px">Examinar…</button>
+      <label style="margin-top:18px; display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px" title="Crea una carpeta con el nombre de la lista dentro de la carpeta de descargas"><input type="checkbox" id="porlista" onchange="guardarConfig()"> Carpeta con nombre de la lista</label>
+      <label style="margin-top:18px; display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px" title="Si también está marcada la carpeta de lista, los años van dentro de ella"><input type="checkbox" id="subano" onchange="guardarConfig()"> Subcarpetas por año</label>
+      <div style="width:110px"><label>Bitrate mín.</label><input type="number" id="bitrate" onchange="guardarConfig()"></div>
+      <div style="width:120px"><label>Simultáneas</label><select id="simul" onchange="guardarConfig()"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+      <button onclick="abrir('descargas')" style="margin-top:18px">📁 Abrir</button>
+    </div>
+  </div>
+  <div class="card player">
+    <div class="display">
+      <div class="t1" id="pl_t1">— Sin reproducir —</div>
+      <div class="t2" id="pl_t2">Pulsa ▶ en un tema descargado</div>
+      <div class="t3"><span id="pl_pos">0:00</span><span id="pl_n"></span><span id="pl_dur">0:00</span></div>
+    </div>
+    <input type="range" class="seek" id="pl_seek" min="0" max="1000" value="0" step="1">
+    <div class="pctrl">
+      <button class="pbtn" title="Anterior" onclick="plPrev()">⏮</button>
+      <button class="pbtn main" title="Play / Pausa" id="pl_play" onclick="plToggle()">▶</button>
+      <button class="pbtn" title="Siguiente" onclick="plNext()">⏭</button>
+      <span style="flex:1"></span>
+      <span class="muted">🔊</span><input type="range" class="vol" id="pl_vol" min="0" max="1" step="0.01" value="0.9">
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+  </div>
+ </div>
+  <div class="bar">
+    <button class="primary" onclick="ejecutar('auto', seleccion())">⬇ Descargar originales <span id="selinfo"></span></button>
+    <button onclick="ejecutar('buscar', seleccion())">🔎 Solo buscar versiones</button>
+    <button onclick="reintentarFallidas()">↻ Reintentar fallidas</button>
+    <button class="danger" onclick="parar()">■ Parar</button>
+    <button onclick="limpiar()" title="Oculta de la tabla los temas ya descargados">🧹 Limpiar completados</button>
+    <button onclick="analizar()" title="Analiza BPM y tono de los temas descargados que aún no lo tienen">🎚 Analizar BPM/tono</button>
+    <button class="small" onclick="mostrarOcultos()" id="btnocultos" style="display:none"></button>
+    <span class="filters" id="filters">
+      <button data-f="todos" class="on">Todos</button>
+      <button data-f="descargado">Descargados</button>
+      <button data-f="pendiente">Pendientes</button>
+      <button data-f="problema">Sin original / error</button>
+    </span>
+    <select id="fano" onchange="saveUI('fano',this.value);render()" style="width:auto"><option value="">Todos los años</option></select>
+  </div>
+  <div id="resume" class="card" style="display:none; border-color:var(--warn)">
+    <b style="color:var(--warn)">Se quedaron <span id="resn"></span> temas a medias la última vez.</b>
+    <button class="primary small" onclick="continuar()">▶ Continuar donde lo dejé</button>
+    <button class="small" onclick="descartar()">Descartar</button>
+  </div>
+  <div class="counts muted" id="counts"></div>
+  <div class="muted" id="destino" style="margin:4px 0 8px"></div>
+  <table>
+    <thead><tr><th style="width:28px"><input type="checkbox" id="selall" onchange="selAll(this.checked)"></th><th style="width:44px">Año</th><th>Artista</th><th>Título</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:95px">BPM · Tono</th><th style="width:90px">Valoración</th><th style="width:150px">Versiones</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <p class="muted">Original Mix o sin etiqueta → "Artista - Título". Otras versiones → "Artista - Título (Ext Mix)", "(… Remix)", etc. Preferencia: Extended → Original → sin etiqueta → Radio Edit. Si no marcas ninguno, se procesan todos.</p>
+</section>
+
+<script>
+let S = {tracks:[], libre:[]}, open = new Set(), filtro = "todos", sel = new Set();
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ORDER = {extended:0, original:1, plain:2, radio:3};
+async function api(p, b){ const r = await fetch(p, b===undefined?{}:{method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)}); return r.json(); }
+
+function showTab(name){ const t = document.querySelector(`.tab[data-tab="${name}"]`); if (t) t.onclick(); }
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+  saveUI("tab", t.dataset.tab);
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===t));
+  document.querySelectorAll("section").forEach(s=>s.classList.toggle("on", s.id===t.dataset.tab));
+  if (t.dataset.tab==="origen") cargarPeticiones();
+  if (t.dataset.tab==="desc") cargarListas();
+});
+document.querySelectorAll("#filters button").forEach(b=>b.onclick=()=>{filtro=b.dataset.f; saveUI("filtro",filtro);document.querySelectorAll("#filters button").forEach(x=>x.classList.toggle("on",x===b));render();});
+
+async function cargarListas(){
+  const l = await api("/api/listas"), cur = $("lista").value || S.lista;
+  $("lista").innerHTML = l.listas.map(x=>`<option>${esc(x)}</option>`).join("") || "<option value=''>(no hay CSV en la carpeta listas)</option>";
+  if (cur) $("lista").value = cur;
+}
+async function init(){
+  await cargarListas();
+  const s = await api("/api/estado"); S = s;
+  if (s.lista) $("lista").value = s.lista;
+  $("carpeta").value = s.config.carpeta_descargas; $("subano").checked = s.config.subcarpetas_por_ano; $("porlista").checked = s.config.carpeta_por_lista; $("bitrate").value = s.config.bitrate_minimo; $("simul").value = String(s.config.descargas_simultaneas||3);
+  initPlayer();
+  showSub(UI.sub || "o_ia");
+  initAmazon(); initForm(); iaComprobar();
+  actualizarBtnCuenta().then(c => { if (!c.configurada) abrirCuenta(); });
+  $("sp_id").value = s.config.spotify_id || ""; $("sp_state").textContent = s.config.spotify_ok ? "Clave configurada ✔" : "Sin configurar";
+  if (UI.tab) showTab(UI.tab);
+  if (UI.filtro) { const fb = document.querySelector(`#filters button[data-f="${UI.filtro}"]`); if (fb) fb.onclick(); }
+  poll();
+}
+
+// ---- Amazon Music (marcador)
+const BM_CODE = "(async()=>{\nconst H=location.host, q=(r,s)=>r.querySelector(s), qa=(r,s)=>[...r.querySelectorAll(s)], tx=e=>e?(e.innerText||e.textContent||'').trim():'';\nconst SITE=/spotify\\.com/.test(H)?'Spotify':/amazon\\./.test(H)?'Amazon Music':/deezer\\.com/.test(H)?'Deezer':/music\\.youtube\\.com/.test(H)?'YouTube Music':/music\\.apple\\.com/.test(H)?'Apple Music':/soundcloud\\.com/.test(H)?'SoundCloud':/tidal\\.com/.test(H)?'Tidal':/beatport\\.com/.test(H)?'Beatport':/billboard\\.com/.test(H)?'Billboard':'';\nif(!SITE){location.href='__ORIGIN__/#importar_error=sitio';return;}\nconst w=window.open('about:blank','souldj_import');\nconst say=m=>{try{w.document.title='SoulDJ';w.document.body.style.cssText='background:#111418;color:#e6e9ee;font:16px Segoe UI;padding:40px';w.document.body.innerText=m;}catch(e){}};\nsay('Leyendo temas de '+SITE+'\u2026 (bajando por la p\u00e1gina)');\nconst YE=(location.pathname.match(/year-end\\/(\\d{4})/)||[])[1]||'';\nconst seen=new Map(), add=(a,t,y)=>{a=(a||'').trim();t=(t||'').trim();if(!t)return;const k=t+'|'+a;if(!seen.has(k))seen.set(k,y?[a,t,y]:[a,t]);};\nconst uniq=arr=>[...new Set(arr.map(tx).filter(Boolean))].join(', ');\nconst G={\n'Spotify':()=>qa(document,'[data-testid=\"tracklist-row\"]').forEach(r=>add(uniq(qa(r,'a[href*=\"/artist/\"]')),tx(q(r,'[data-testid=\"internal-track-link\"]')))),\n'Amazon Music':()=>qa(document,'[data-testid=\"TrackItem_Title\"]').forEach(t=>{const it=t.closest('[data-testid^=\"HorizontalItem\"]')||t.parentElement.parentElement;const ti=(t.getAttribute('aria-label')||tx(t));const l=tx(it).split('\\n').map(s=>s.trim()).filter(s=>s&&s!==ti&&s!=='E'&&!/^\\d+$/.test(s)&&!/^\\d+:\\d+/.test(s));add(l[0],ti);}),\n'Deezer':()=>qa(document,'[data-testid=\"title\"]').forEach(t=>{let r=t;for(let i=0;i<8&&r;i++){if(q(r,'[data-testid=\"artist\"]')&&q(r,'[data-testid=\"duration\"]'))break;r=r.parentElement;}if(r)add(uniq(qa(r,'[data-testid=\"artist\"]')),tx(t).replace(/^\\d+\\.\\s*/,''));}),\n'YouTube Music':()=>qa(document,'ytmusic-responsive-list-item-renderer').forEach(r=>{let t=tx(q(r,'.title'));let a=(tx(q(r,'.secondary-flex-columns yt-formatted-string'))||'').split(' \u2022 ')[0];t=t.replace(/\\s*\\|.*$/,'').replace(/\\s*[\\(\\[]\\s*(official|video|visualizer|lyric|audio|oficial|letra)[^\\)\\]]*[\\)\\]]/ig,'');const m=t.match(/^(.+?)\\s+[-\u2013]\\s+(.+)$/);if(m&&(!a||m[1].toLowerCase().includes(a.toLowerCase().split(/[ ,&]/)[0]))){a=m[1].replace(/\\s+(ft\\.?|feat\\.?)\\s+/i,', ');t=m[2];}add(a,t);}),\n'Apple Music':()=>qa(document,'[data-testid=\"track-list-item\"]').forEach(r=>add(tx(q(r,'[data-testid=\"track-title-by-line\"]')),tx(q(r,'[data-testid=\"track-title\"]')))),\n'SoundCloud':()=>qa(document,'.trackList__item, .soundList__item').forEach(r=>{let t=tx(q(r,'.trackItem__trackTitle, .soundTitle__title'));let a=tx(q(r,'.trackItem__username, .soundTitle__username'));const m=t.match(/^(.+?)\\s+[-\u2013]\\s+(.+)$/);if(m){a=m[1];t=m[2];}add(a,t);}),\n'Beatport':()=>qa(document,'a[href*=\"/track/\"]').forEach(l=>{const mx=q(l,'[class*=\"MixName\"]');const mix=tx(mx);let t=tx(l);if(mix&&t.endsWith(mix))t=t.slice(0,-mix.length).trim();if(mix&&!/^(original|extended)( mix)?$/i.test(mix))t+=' ('+mix+')';let r=l;for(let i=0;i<8&&r;i++){if(q(r,'a[href*=\"/artist/\"]'))break;r=r.parentElement;}add(r?uniq(qa(r,'a[href*=\"/artist/\"]')):'',t);}),\n'Billboard':()=>qa(document,'.o-chart-results-list-row-container').forEach(r=>{const t=q(r,'li.o-chart-results-list__item h3');const a=t&&q(t.parentElement,'span');add(tx(a),tx(t),YE);}),\n'Tidal':()=>qa(document,'[data-test=\"tracklist-row\"]').forEach(r=>add(uniq(qa(r,'[data-test=\"track-row-artist\"] a'))||tx(q(r,'[data-test=\"track-row-artist\"]')),tx(q(r,'[data-test=\"table-cell-title\"]'))))\n};\nconst grab=G[SITE];\ngrab();\nconst sc=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+50&&/(auto|scroll)/.test(getComputedStyle(e).overflowY));\nlet last=-1,same=0;\nfor(let i=0;i<400&&same<5;i++){sc.forEach(e=>e.scrollBy(0,1200));window.scrollBy(0,1200);await new Promise(r=>setTimeout(r,600));grab();if(seen.size===last)same++;else{same=0;last=seen.size;}say('Leyendo temas de '+SITE+'\u2026 '+seen.size+' encontrados');}\nif(!seen.size){say('No he encontrado temas en esta p\u00e1gina. Abre una playlist o un \u00e1lbum y espera a que cargue antes de pulsar el marcador.');return;}\nconst og=q(document,'meta[property=\"og:title\"]');\nlet name=og&&og.content||'';\nif(SITE==='Spotify')name=document.title.split(' | ')[0];\nif(SITE==='Apple Music')name=document.title.replace(/^\u200e/,'').split(' - ')[0];\nif(SITE==='Tidal')name=document.title.replace(/\\s*-\\s*TIDAL\\s*$/,'');\nif(SITE==='Billboard')name='Billboard '+(og&&og.content||'').replace(/\u2122/g,'')+(YE?' '+YE:'');\nif(SITE==='Beatport')name='Beatport '+((og&&og.content)||'').split(' | ')[0];\nif(SITE==='Amazon Music'){const h=q(document,'h1,[data-testid=\"SeeMore_Header\"],[data-testid$=\"_Header\"]');name=h?tx(h).split('\\n')[0]:'';}\nname=(name||'').replace(/^\u200e/,'').trim();\nconst url='__ORIGIN__/#importar='+encodeURIComponent(JSON.stringify({src:SITE,name:name,rows:[...seen.values()]}));\nif(w&&!w.closed){w.location.href=url;}else{location.href=url;}\n})();\n";
+function initAmazon(){
+  const href = "javascript:" + encodeURIComponent(BM_CODE.split("__ORIGIN__").join(location.origin));
+  document.querySelectorAll(".bmlink").forEach(a => a.href = href);
+  if (location.hash.startsWith("#importar_error")){
+    history.replaceState(null, "", location.pathname);
+    showSub("o_pl"); $("sp_msg") && ($("sp_msg").innerHTML = '<span class="err">El marcador funciona en Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport y Billboard.</span>');
+  }
+  const hm = location.hash.match(/^#(importar|amazon)=(.*)$/);
+  if (hm){
+    try {
+      const d = JSON.parse(decodeURIComponent(hm[2])); d.src = d.src || "Amazon Music";
+      history.replaceState(null, "", location.pathname);
+      const cleanArtist = a => { let feat = ""; a = a.replace(/\s*[\[(](?:feat\.?|ft\.?|con)\s+([^\])]+)[\])]/i, (m,x)=>{ feat = x; return ""; });
+        return [...new Set((a + (feat ? " & " + feat : "")).split(/\s*(?:,|&|\s[xX]\s|\sFeaturing\s|\sfeat\.?\s|\sft\.?\s)\s*/).map(s=>s.trim()).filter(Boolean))].join(", "); };
+      const cleanTitle = t => t.replace(/\s*[\[(]explicit[\])]/ig, "").trim();
+      const q = v => '"' + String(v).replace(/"/g,'""') + '"';
+      $("tx_texto").value = d.rows.some(r => r[2])
+        ? "Year,Artist,Title\n" + d.rows.map(([art, tit, y]) => [y||"", cleanArtist(art||""), cleanTitle(tit)].map(q).join(",")).join("\n")
+        : d.rows.map(([art, tit]) => (art ? cleanArtist(art) + " - " : "") + cleanTitle(tit)).join("\n");
+      $("tx_nombre").value = d.name && d.name !== "Amazon Music" ? d.name : d.src + " " + new Date().toISOString().slice(0,10);
+      if (typeof showTab === "function") showTab("origen");
+      showSub("o_txt");
+      $("tx_msg").innerHTML = `<span class="ok">✔ ${d.rows.length} temas leídos de ${esc(d.src)}. Revisa el nombre y pulsa "Crear lista".</span>`;
+    } catch(e){ console.log("amazon import", e); }
+  }
+}
+// --- origen
+function showSub(id){
+  document.querySelectorAll(".tile").forEach(x=>x.classList.toggle("on", x.dataset.sub===id));
+  document.querySelectorAll(".sub").forEach(x=>x.classList.toggle("on", x.id===id));
+  saveUI("sub", id);
+  if (id==="o_ia") cargarPeticiones();
+}
+document.querySelectorAll(".tile").forEach(t=>t.onclick=()=>showSub(t.dataset.sub));
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".seg button").forEach(x=>x.classList.toggle("on",x===b));
+  $("pl_sp").style.display = b.dataset.pl==="sp"?"":"none"; $("pl_am").style.display = b.dataset.pl==="am"?"":"none";
+});
+function toggleSp(){ const c=$("sp_cfg"); c.style.display = c.style.display==="none"?"":"none"; }
+async function guardarSpotify(){
+  await api("/api/config",{spotify_id:$("sp_id").value, spotify_secret:$("sp_secret").value});
+  $("sp_secret").value=""; $("sp_state").textContent="Guardado ✔"; refresh();
+}
+async function irADescargas(archivo){
+  await cargarListas(); $("lista").value = archivo; showTab("desc"); await cargar();
+}
+async function importarSpotify(){
+  $("sp_msg").textContent = "Leyendo la lista de Spotify…";
+  const r = await api("/api/importar_spotify",{url:$("sp_url").value, nombre:$("sp_nombre").value});
+  if (r.error){ $("sp_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; if (/clave/i.test(r.error)) $("sp_cfg").style.display=""; return; }
+  $("sp_msg").innerHTML = `<span class="ok">✔ ${r.n} temas importados en ${esc(r.archivo)}</span>`;
+  irADescargas(r.archivo);
+}
+function leerArchivo(inp){
+  const f = inp.files[0]; if (!f) return;
+  if (!$("tx_nombre").value) $("tx_nombre").value = f.name.replace(/\.[^.]+$/,"");
+  const rd = new FileReader(); rd.onload = () => { $("tx_texto").value = rd.result; }; rd.readAsText(f, "utf-8");
+}
+async function importarTexto(){
+  const r = await api("/api/importar_texto",{texto:$("tx_texto").value, nombre:$("tx_nombre").value});
+  if (r.error){ $("tx_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  $("tx_msg").innerHTML = `<span class="ok">✔ ${r.n} temas en ${esc(r.archivo)}</span>`;
+  irADescargas(r.archivo);
+}
+// --- generar
+
+const YEAR_NOW = new Date().getFullYear();
+function validarForm(){
+  const v = id => $(id).value.trim(), errs = {};
+  const estilo = v("g_estilo"), d = +v("g_desde"), h = +v("g_hasta"), p = +v("g_por");
+  if (estilo.length < 2) errs.g_estilo = "Escribe el estilo";
+  if (!Number.isInteger(d) || d < 1950 || d > YEAR_NOW) errs.g_desde = `Entre 1950 y ${YEAR_NOW}`;
+  if (!Number.isInteger(h) || h < 1950 || h > YEAR_NOW) errs.g_hasta = `Entre 1950 y ${YEAR_NOW}`;
+  if (!errs.g_desde && !errs.g_hasta && d > h) errs.g_hasta = "No puede ser anterior al año inicial";
+  if (!Number.isInteger(p) || p < 1 || p > 100) errs.g_por = "Entre 1 y 100";
+  if (!Object.keys(errs).length && (h-d+1)*p > 1000) errs.g_por = `Son ${(h-d+1)*p} temas; máximo 1000`;
+  for (const id of ["g_estilo","g_desde","g_hasta","g_por"]){
+    const el = $(id); el.style.borderColor = errs[id] ? "var(--err)" : "";
+    let m = $(id+"_err"); if (!m){ m = document.createElement("div"); m.id = id+"_err"; m.className = "err"; el.after(m); }
+    m.textContent = errs[id] || "";
+  }
+  const ok = !Object.keys(errs).length;
+  $("g_btn").disabled = !ok; $("g_btn").style.opacity = ok ? 1 : .5;
+  if (ok){ const n=(h-d+1)*p; $("g_total").textContent = `${h-d+1} ${h-d+1===1?"año":"años"} × ${p} = ${n} temas`; } else $("g_total").textContent = "";
+  return ok;
+}
+function initForm(){
+  $("g_desde").max = $("g_hasta").max = YEAR_NOW; $("g_desde").min = $("g_hasta").min = 1950;
+  if (+$("g_hasta").value > YEAR_NOW) $("g_hasta").value = YEAR_NOW;
+  ["g_estilo","g_desde","g_hasta","g_por"].forEach(id => $(id).addEventListener("input", validarForm));
+  validarForm();
+}
+let IA = {ok:false};
+async function iaComprobar(){
+  const s = await api("/api/ia_estado");
+  const ck = (ok, txt, fix) => `<div>${ok?'<span class="ok">✔</span>':'<span class="err">✖</span>'} ${txt}${!ok&&fix?` <span class="muted">— ${fix}</span>`:""}</div>`;
+  $("ia_checks").innerHTML =
+    ck(s.claude, `Claude Code ${s.claude?"instalado"+(s.version?" ("+esc(s.version)+")":""):"no encontrado"}`, "instálalo (ver abajo)") +
+    ck(s.sesion, s.sesion?"Sesión iniciada en Claude Code":"Sin sesión detectada", "abre una terminal, escribe claude e inicia sesión") +
+    ck(s.skill, s.skill?"Skill souldj-listas instalada":"Skill souldj-listas sin instalar", s.skill_incluida?"pulsa Instalar skill":"reinstala SoulDJ");
+  $("ia_btn_skill").style.display = (!s.skill && s.skill_incluida) ? "" : "none";
+  IA.ok = s.claude && s.skill;
+  $("ia_help").open = !IA.ok;
+  cargarPeticiones();
+  return s;
+}
+async function iaInstalarSkill(){ const r = await api("/api/ia_instalar_skill",{}); $("ia_msg").innerHTML = r.error?`<span class="err">${esc(r.error)}</span>`:'<span class="ok">Skill instalada ✔</span>'; iaComprobar(); }
+async function iaGenerar(f){ const r = await api("/api/ia_generar",{fichero:f}); if (r.error) $("g_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; cargarPeticiones(); }
+async function abrirListaCreada(a){ await cargarListas(); $("lista").value = a; showTab("desc"); await cargar(); }
+setInterval(()=>{ if (document.querySelector("section#origen.on #o_ia.on")) cargarPeticiones(); }, 4000);
+// ---- cuenta Soulseek
+async function abrirCuenta(forzar){
+  const c = await api("/api/cuenta");
+  $("lg_user").value = c.usuario || ""; $("lg_pass").value = ""; $("lg_file").textContent = c.archivo;
+  $("lg_msg").textContent = c.configurada ? "Cuenta configurada. Escribe una contraseña nueva solo si quieres cambiarla." : "";
+  $("lg_cancel").style.display = c.configurada ? "" : "none";
+  $("login").style.display = "flex"; $("lg_user").focus();
+}
+function cerrarCuenta(){ $("login").style.display = "none"; }
+function generarCuenta(){
+  const a = "abcdefghjkmnpqrstuvwxyz23456789", rnd = n => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => a[x % a.length]).join("");
+  $("lg_user").value = "souldj_" + rnd(6); $("lg_pass").value = rnd(14); $("lg_pass").type = "text";
+  $("lg_msg").innerHTML = '<span class="ok">Datos generados. Apúntalos en un sitio seguro y pulsa Guardar.</span>';
+}
+async function guardarCuenta(){
+  const u = $("lg_user").value.trim(), p = $("lg_pass").value;
+  if (!p) { const c = await api("/api/cuenta"); if (c.configurada && c.usuario === u) { cerrarCuenta(); return; } }
+  const r = await api("/api/cuenta",{usuario:u, password:p});
+  if (r.error) { $("lg_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  $("lg_msg").innerHTML = '<span class="ok">Guardado ✔</span>'; setTimeout(cerrarCuenta, 700); actualizarBtnCuenta();
+}
+async function probarCuenta(){
+  if ($("lg_pass").value) { const r = await api("/api/cuenta",{usuario:$("lg_user").value, password:$("lg_pass").value}); if (r.error) { $("lg_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; } }
+  $("lg_msg").textContent = "Conectando con Soulseek…";
+  const r = await api("/api/cuenta_probar",{});
+  $("lg_msg").innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : (r.ok ? `<span class="ok">✔ ${esc(r.msg)}</span>` : `<span class="err">✖ ${esc(r.msg)}</span>`);
+  actualizarBtnCuenta();
+}
+async function actualizarBtnCuenta(){ const c = await api("/api/cuenta"); $("btn_cuenta").textContent = c.configurada ? "👤 " + c.usuario : "👤 Conectar Soulseek"; return c; }
+async function borrarPeticion(f){ await api("/api/borrar_peticion",{fichero:f}); cargarPeticiones(); }
+async function crearPeticion(){
+  const b = {estilo:$("g_estilo").value, desde:+$("g_desde").value, hasta:+$("g_hasta").value, por_ano:+$("g_por").value,
+             ejemplos:[$("g_e1").value,$("g_e2").value,$("g_e3").value].filter(x=>x.trim()), nombre:$("g_nombre").value, notas:$("g_notas").value};
+  if (!validarForm()) return;
+  const r = await api("/api/peticion", b);
+  if (r.error){ $("g_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  $("g_msg").innerHTML = `Petición creada. Ahora dile a Claude: <b>"genera la petición"</b> → creará <code>${esc(r.archivo)}</code>`;
+  cargarPeticiones();
+}
+async function cargarPeticiones(){
+  const r = await api("/api/peticiones");
+  $("reqlist").innerHTML = r.peticiones.map(p=>`<div>${p.hecha?'<span class="ok">✔ lista creada</span>':(p.ia&&p.ia.estado==="generando"?`<span class="pill s-buscando">generando… ${p.ia.segundos}s</span>`:'<span class="pill">pendiente</span>')}
+     <b>${esc(p.estilo)}</b> · ${p.desde}–${p.hasta} · ${p.por_ano}/año · ejemplos: ${esc((p.ejemplos||[]).join(", "))}
+     <span class="muted"> → ${esc(p.archivo_lista)} · ${esc(p.creada)}</span>
+     ${p.hecha?`<button class="small" onclick="abrirListaCreada('${esc(p.archivo_lista)}')">Abrir en Descargas →</button>`:
+       (p.ia&&p.ia.estado==="generando"?"":`<button class="small primary" ${IA.ok?"":"disabled title='Configura Claude Code abajo'"} onclick="iaGenerar('${esc(p.fichero)}')">⚡ Generar con Claude</button>
+        <button class="small" title="Borrar petición" onclick="borrarPeticion('${esc(p.fichero)}')">🗑</button>`)}
+     ${p.ia&&p.ia.estado==="error"?`<div class="err">Claude: ${esc(p.ia.salida).slice(0,300)}</div>`:""}
+     ${p.ia&&p.ia.estado==="hecha"&&p.ia.salida?`<details><summary class="muted" style="cursor:pointer">Resumen de Claude${p.ia.coste?` · ~$${(+p.ia.coste).toFixed(2)}`:""}</summary><div class="muted" style="white-space:pre-wrap">${esc(p.ia.salida)}</div></details>`:""}</div>`).join("") || '<span class="muted">Aún no hay peticiones.</span>';
+}
+// --- libre
+async function buscarLibre(){ const q=$("q").value.trim(); if(!q) return; await api("/api/buscar_libre",{texto:q}); $("q").value=""; refresh(); }
+async function borrarLibre(){ await api("/api/borrar_libre",{}); refresh(); }
+// --- descargas
+async function cargar(){
+  const r = await api("/api/cargar",{lista:$("lista").value});
+  if (r.error) { $("status").textContent=r.error; return; }
+  open.clear(); sel.clear();
+  await refresh();
+  // al importar una lista, todas las pistas pendientes quedan marcadas para descargar
+  S.tracks.filter(t=>!t.final && !t.oculto).forEach(t=>sel.add(t.id));
+  $("selall").checked = true; selOne(-1,false); render();
+}
+async function ejecutar(modo, ids){ await api("/api/ejecutar",{modo, ids: ids && ids.length? ids : null}); refresh(); }
+async function reintentarFallidas(){ const r = await api("/api/reintentar_fallidas",{}); $("status").textContent = r.n+" temas en cola para reintentar"; refresh(); }
+async function parar(){ await api("/api/parar",{}); refresh(); }
+async function abrir(que){ await api("/api/abrir",{que}); }
+async function elegir(id, idx){ await api("/api/elegir",{id, idx}); refresh(); }
+async function guardarConfig(){ await api("/api/config",{carpeta_descargas:$("carpeta").value, subcarpetas_por_ano:$("subano").checked, carpeta_por_lista:$("porlista").checked, bitrate_minimo:+$("bitrate").value, descargas_simultaneas:+$("simul").value}); refresh(); }
+async function continuar(){ const r = await api("/api/continuar",{}); $("status").textContent = r.n+" temas reanudados"; refresh(); }
+async function descartar(){ await api("/api/descartar_continuar",{}); refresh(); }
+const UI = (()=>{ try { return JSON.parse(localStorage.getItem("souldj_ui")||"{}"); } catch(e){ return {}; } })();
+function saveUI(k,v){ UI[k]=v; try { localStorage.setItem("souldj_ui", JSON.stringify(UI)); } catch(e){} }
+async function limpiar(){ const r = await api("/api/limpiar_completados",{}); $("status").textContent = r.n+" completados ocultados"; refresh(); }
+async function mostrarOcultos(){ await api("/api/mostrar_ocultos",{}); refresh(); }
+function destinoTxt(){
+  const c = S.config||{}; let p = c.carpeta_descargas||"";
+  if (c.carpeta_por_lista && S.lista) p += "\\" + S.lista.replace(/\.csv$/i,"");
+  if (c.subcarpetas_por_ano) p += "\\<año>";
+  return "Se guardará en: " + p;
+}
+async function examinar(){ $("status").textContent="Elige la carpeta en la ventana que se ha abierto…"; const r = await api("/api/examinar",{}); $("carpeta").value = r.ruta; $("status").textContent = r.error? "No se pudo abrir el selector: escribe la ruta a mano" : "Carpeta: "+r.ruta; }
+async function reintentar(id){ await api("/api/reintentar",{id, artist:$("ra"+id).value, title:$("rt"+id).value, auto:true}); refresh(); }
+function toggle(id){ open.has(id)?open.delete(id):open.add(id); render(); }
+function toggleRetry(id){ const el=$("rr"+id); el.style.display = el.style.display==="flex"?"none":"flex"; }
+function seleccion(){ return [...sel]; }
+function selOne(id, on){ on?sel.add(id):sel.delete(id); $("selinfo").textContent = sel.size? `(${sel.size} marcados)` : ""; }
+function selAll(on){ visibles().forEach(t=> on?sel.add(t.id):sel.delete(t.id)); render(); selOne(-1,false); }
+function fmtSize(b){ return b? (b/1048576).toFixed(1)+" MB" : ""; }
+function bestIdx(t){
+  const req = t.results.some(r=>r.requested);
+  let c = t.results.filter(r=> req ? r.requested : (r.cat in ORDER) && !r.failed);
+  c.sort((a,b)=> (req?0:(ORDER[a.cat]-ORDER[b.cat])) || ((b.bitrate||0)-(a.bitrate||0)) || (a.order-b.order));
+  return c.length? c[0].idx : -1;
+}
+function isProb(t){ return ["no encontrado","error","solo versiones"].includes(t.status); }
+function visibles(){
+  const fa = $("fano").value;
+  return S.tracks.filter(t=>{
+    if (t.oculto) return false;
+    if (fa && String(t.year)!==fa) return false;
+    if (filtro==="descargado") return t.status==="descargado";
+    if (filtro==="pendiente") return t.status!=="descargado" && !isProb(t);
+    if (filtro==="problema") return isProb(t);
+    return true;
+  });
+}
+function groupsOf(t){
+  const g = {};
+  for (const r of t.results){ const k = r.vkey || (r.cat+"|"); const orig = k.startsWith("original|"); (g[k] = g[k] || {key:k, cat: orig?"original":r.cat, label: orig?"Original":r.label, items:[]}).items.push(r); }
+  const arr = Object.values(g);
+  for (const x of arr){
+    x.items.sort((a,b)=> ((b.bitrate||0)-(a.bitrate||0)) || a.order-b.order);
+    x.requested = x.items.some(r=>r.requested);
+    x.done = x.items.find(r=>r.downloaded);
+    x.active = x.items.find(r=>r.state);
+    x.failed = x.items.filter(r=>r.failed).length;
+    // nombre representativo: el más repetido sin números de pista
+    const cnt = {}; for (const r of x.items){ const n = r.base.replace(/^[\d\s.\-_A]{1,8}(?=[A-Za-z])/,"").replace(/\s*\[www[^\]]*\]/i,""); cnt[n]=(cnt[n]||0)+1; }
+    x.sample = Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0];
+    x.users = new Set(x.items.map(r=>r.user)).size;
+    x.maxbr = Math.max(0, ...x.items.map(r=>r.bitrate||0));
+    x.exts = [...new Set(x.items.map(r=>r.ext))].join(", ");
+  }
+  arr.sort((a,b)=> (b.requested-a.requested) || ((ORDER[a.cat]??5)-(ORDER[b.cat]??5)) || (b.items.length-a.items.length));
+  return arr;
+}
+function groupAction(t, g){
+  if (g.active){
+    const st = g.active.state;
+    let p = "";
+    if (st==="descargando" && t.prog && t.prog.file===g.active.base){
+      const pr = t.prog, pct = pr.pct ?? 0;
+      p = `<div class="prog" style="width:110px"><div class="track2"><div class="fill" style="width:${pr.bytes?pct:0}%"></div></div><div class="txt">${pr.bytes?`${pr.pct!=null?pct+"% · ":""}${fmtSpeed(pr.speed||0)}`:"esperando…"}</div></div>`;
+    }
+    return `<span class="pill s-${st.replace(/ /g,"_")}">${esc(st)}</span>${p}`;
+  }
+  if (g.done) return `<span class="ok" title="${esc(g.done.downloaded)}">✔ descargada</span>`;
+  return `<button class="small" onclick="elegirGrupo(${t.id},'${esc(g.key)}')">Descargar</button>`;
+}
+// ------------------------------------------------ reproductor
+const PL = {cur:null};
+const audio = () => $("audio");
+const fmtT = s => !isFinite(s)? "0:00" : Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+function playlist(){
+  const vis = document.querySelector("section#origen.on") ? (S.libre||[]) : visibles();
+  return vis.filter(t=>t.final);
+}
+function playBtn(t){ const on = PL.cur && PL.cur.id===t.id && !audio().paused; return `<button class="small playbtn" title="Reproducir" onclick="plPlay(${t.id})">${on?"❚❚":"▶"}</button>`; }
+function findAny(id){ return S.tracks.find(t=>t.id===id) || (S.libre||[]).find(t=>t.id===id); }
+function versionLabel(t){
+  const m = (t.final||"").replace(/\.[^.]+$/,"").match(/\(([^()]*)\)\s*$/);
+  const lab = {extended:"Extended mix", original:"Original mix", plain:"Original", radio:"Radio edit", remix:"Remix"}[t.final_cat] || "";
+  return (m && !(t.title||"").includes(m[1]) ? m[1] : lab) || "Original";
+}
+function plPlay(id){
+  const t = findAny(id); if (!t || !t.final) return;
+  if (PL.cur && PL.cur.id===id){ plToggle(); return; }
+  PL.cur = t;
+  const a = audio(); a.src = "/audio/"+id+"?v="+encodeURIComponent(t.final); a.play().catch(()=>{});
+  $("pl_t1").textContent = t.artist ? `${t.artist} - ${t.title}` : t.final.replace(/\.[^.]+$/,"");
+  const ext = (t.final.match(/\.([^.]+)$/)||[,""])[1].toUpperCase();
+  $("pl_t2").textContent = `${versionLabel(t)}${t.bpm?" · "+Math.round(t.bpm)+" BPM":""}${t.camelot?" · "+t.camelot:""}${t.year?" · "+t.year:""}${ext?" · "+ext:""}${t.kbps?" "+t.kbps+"k":""}`;
+  render();
+}
+function plToggle(){ const a = audio(); if (!a.src){ const l = playlist(); if (l.length) plPlay(l[0].id); return; } a.paused? a.play() : a.pause(); }
+function plStep(d){
+  const l = playlist(); if (!l.length) return;
+  let i = PL.cur ? l.findIndex(t=>t.id===PL.cur.id) : -1;
+  i = (i + d + l.length) % l.length; PL.cur = null; plPlay(l[i].id);
+}
+function plNext(){ plStep(1); }
+function plPrev(){ const a = audio(); if (a.currentTime > 3){ a.currentTime = 0; return; } plStep(-1); }
+let seeking = false;
+function initPlayer(){
+  const a = audio(), sk = $("pl_seek");
+  a.volume = +$("pl_vol").value;
+  $("pl_vol").oninput = e => { a.volume = +e.target.value; saveUI("vol", a.volume); };
+  if (UI.vol!=null){ $("pl_vol").value = UI.vol; a.volume = UI.vol; }
+  a.ontimeupdate = () => { if (!seeking && a.duration) sk.value = Math.round(a.currentTime/a.duration*1000); $("pl_pos").textContent = fmtT(a.currentTime); };
+  a.onloadedmetadata = () => { $("pl_dur").textContent = fmtT(a.duration); };
+  a.onplay = a.onpause = () => { $("pl_play").textContent = a.paused? "▶" : "❚❚"; render(); };
+  a.onended = () => plNext();
+  a.onerror = () => { $("pl_t2").textContent = "No se puede reproducir este archivo en el navegador (p. ej. AIFF)"; };
+  sk.oninput = () => { seeking = true; if (a.duration) $("pl_pos").textContent = fmtT(sk.value/1000*a.duration); };
+  sk.onchange = () => { if (a.duration) a.currentTime = sk.value/1000*a.duration; seeking = false; };
+  document.addEventListener("keydown", e => { if (e.code==="Space" && !["INPUT","TEXTAREA","SELECT","BUTTON"].includes(document.activeElement.tagName)){ e.preventDefault(); plToggle(); } });
+}
+let openG = new Set();
+function toggleG(k){ openG.has(k)?openG.delete(k):openG.add(k); render(); }
+async function elegirGrupo(id, vkey){ await api("/api/elegir_grupo",{id, vkey}); refresh(); }
+function versionsHTML(t, cols){
+  const best = bestIdx(t), bestR = t.results.find(r=>r.idx===best);
+  const groups = groupsOf(t);
+  return `<tr class="versions"><td colspan="${cols}"><div class="vlist">` + groups.map(g=>{
+    const gid = t.id+"::"+g.key, isBest = bestR && (bestR.vkey||bestR.cat+"|")===g.key;
+    let html = `<div class="vrow ${isBest?"best":""}">
+      <span><span class="cat cat-${g.cat}">${esc(g.label)}</span>${g.requested?' <span class="req">pedida</span>':""}</span>
+      <span class="fn">${esc(g.sample)}</span>
+      <span class="muted" title="${g.items.length} copias compartidas por ${g.users} usuarios">${g.users} ${g.users===1?"fuente":"fuentes"}</span>
+      <span class="muted">${g.maxbr?g.maxbr+" kbps":""} ${esc(g.exts)}${g.failed?`<div class="err">${g.failed} fallos</div>`:""}</span>
+      <span></span>
+      <span>${groupAction(t, g)}</span>
+    </div>`;
+    return html;
+  }).join("") + `</div></td></tr>`;
+}
+function fmtSpeed(b){ return b>=1048576? (b/1048576).toFixed(1)+" MB/s" : (b/1024).toFixed(0)+" KB/s"; }
+function progHTML(t){
+  const p = t.prog; if (!p || t.status!=="descargando") return "";
+  const pct = p.pct ?? 0, mb = (p.bytes/1048576).toFixed(1), tot = p.total? (p.total/1048576).toFixed(1)+" MB" : "?";
+  const txt = p.bytes ? `${p.pct!=null?pct+"% · ":""}${mb}/${tot} · ${fmtSpeed(p.speed||0)}` : "esperando al usuario…";
+  return `<div class="prog"><div class="track2"><div class="fill" style="width:${p.bytes?pct:0}%"></div></div><div class="txt">${txt}</div></div>`;
+}
+function bkHTML(t){
+  if (!t.final) return "";
+  if (t.analisis==="ok") return `<div class="bk"><b>${t.bpm?Math.round(t.bpm):"?"}</b> · ${esc(t.camelot||"")} <span class="muted">${esc(t.key||"")}</span></div>${t.kbps?`<div class="muted">${t.kbps} kbps</div>`:""}`;
+  if (t.analisis==="analizando") return '<span class="muted">analizando…</span>';
+  if (t.analisis==="pendiente") return '<span class="muted">en cola…</span>';
+  if (t.analisis==="error") return `<span class="err" title="${esc(t.analisis_error||"")}">error</span>`;
+  return '<span class="muted">—</span>';
+}
+function starsHTML(t){
+  const r = t.rating||0;
+  return `<span class="stars" title="Valoración (se guarda en el archivo)">` + [1,2,3,4,5].map(i=>`<span class="${i<=r?"on":""}" onclick="valorar(${t.id}, ${i===r?0:i})">★</span>`).join("") + `</span>`;
+}
+async function valorar(id, n){ const t = findAny(id); if (t) t.rating = n; render(); const r = await api("/api/valorar",{id, estrellas:n}); if (r.error) $("status").textContent = "Valoración guardada en la app, pero no en el archivo: "+r.error; }
+async function analizar(){ const r = await api("/api/analizar",{}); $("status").textContent = r.libs===false ? r.error : `${r.n} temas en cola para analizar BPM y tono`; refresh(); }
+function statusHTML(t){ return `<span class="pill s-${t.status.replace(/ /g,"_")}">${esc(t.status)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?`<div class="err">${esc(t.error)}</div>`:""}`; }
+function versBtn(t){
+  const n = t.results.length; if (!n) return "";
+  const g = groupsOf(t), alt = g.filter(x=>!(x.cat in ORDER)).length;
+  return `<button class="small" title="${n} archivos encontrados, agrupados en versiones distintas" onclick="toggle(${t.id})">${open.has(t.id)?"▾":"▸"} ${g.length} ${g.length===1?"versión":"versiones"}${alt?` (${alt} alt.)`:""}</button>`;
+}
+function render(){
+  // años
+  const years = [...new Set(S.tracks.map(t=>t.year).filter(Boolean))], fa = $("fano").value || UI.fano || "";
+  $("fano").innerHTML = '<option value="">Todos los años</option>' + years.map(y=>`<option ${String(y)===fa?"selected":""}>${esc(y)}</option>`).join("");
+  // descargas
+  const cnt = {total:S.tracks.length, descargado:0, pendiente:0, problema:0};
+  S.tracks.forEach(t=>{ if (t.status==="descargado") cnt.descargado++; else if (isProb(t)) cnt.problema++; else cnt.pendiente++; });
+  let h = "";
+  for (const t of visibles()){
+    h += `<tr class="track ${PL.cur && PL.cur.id===t.id?"playing":""}"><td><input type="checkbox" ${sel.has(t.id)?"checked":""} onchange="selOne(${t.id},this.checked)"></td>
+      <td class="muted">${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${t.genre?`<div class="muted">${esc(t.genre)}</div>`:""}</td>
+      <td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td>
+      <td>${bkHTML(t)}</td><td>${t.final?starsHTML(t):""}</td>
+      <td>${versBtn(t)} <button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button>
+          <div class="retry" id="rr${t.id}"><input id="ra${t.id}" value="${esc(t.s_artist)}" placeholder="artista"><input id="rt${t.id}" value="${esc(t.s_title)}" placeholder="título"><button class="small" onclick="reintentar(${t.id})">Buscar</button></div></td></tr>`;
+    if (open.has(t.id) && t.results.length) h += versionsHTML(t, 9);
+  }
+  $("tb").innerHTML = h || `<tr><td colspan="9" class="muted">Elige una lista y pulsa "Cargar lista".</td></tr>`;
+  const oc = S.tracks.filter(t=>t.oculto).length;
+  $("btnocultos").style.display = oc? "" : "none"; $("btnocultos").textContent = `Mostrar ${oc} ocultos`;
+  $("destino").textContent = destinoTxt();
+  $("resume").style.display = (S.interrumpidos && !S.busy) ? "" : "none"; $("resn").textContent = S.interrumpidos;
+  $("counts").innerHTML = `<span>Total: ${cnt.total}</span><span class="ok">Descargados: ${cnt.descargado}</span><span>Pendientes: ${cnt.pendiente}</span><span style="color:var(--err)">Sin original / error: ${cnt.problema}</span>`;
+  // libre
+  let l = "";
+  for (const t of S.libre||[]){
+    l += `<tr class="track"><td>${esc(t.title)}</td><td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td><td>${versBtn(t)}</td></tr>`;
+    if (open.has(t.id) && t.results.length) l += versionsHTML(t, 4);
+  }
+  $("tbl").innerHTML = l || `<tr><td colspan="4" class="muted">Escribe una búsqueda arriba.</td></tr>`;
+}
+async function refresh(){
+  S = await api("/api/estado");
+  const an = S.analisis||{}; const antxt = (an.cola||an.actual) ? ` · 🎚 analizando${an.cola?" ("+an.cola+" en cola)":""}` : "";
+  $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola${S.speed?" · ⬇ "+fmtSpeed(S.speed):""}` : (S.lista? "Listo · "+S.lista : "Sin lista cargada")) + antxt;
+  const a = document.activeElement;
+  if (!a || a.type==="checkbox" || !["INPUT","TEXTAREA","SELECT"].includes(a.tagName)) render();
+}
+function poll(){ refresh().finally(()=>setTimeout(poll, S.busy?1500:4000)); }
+init();
+</script>
+</body>
+</html>

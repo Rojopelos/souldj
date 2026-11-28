@@ -1,0 +1,220 @@
+# Documentación técnica
+
+## Visión general
+
+```
+┌──────────────── Navegador (http://127.0.0.1:8765) ────────────────┐
+│ app/index.html: interfaz en un solo archivo (HTML + CSS + JS)      │
+│  Origen · Descargas · Reproductor · Marcador de playlists          │
+└───────────────▲───────────────────────────────┬────────────────────┘
+                │ JSON (fetch, sondeo cada 1,5–4 s)│ /audio/<id> (Range)
+┌───────────────┴───────────────────────────────▼────────────────────┐
+│ app/app.py: servidor HTTP local (solo biblioteca estándar)          │
+│  · cola de trabajos (búsquedas) + lotes de descarga                  │
+│  · clasificación y agrupación de versiones                           │
+│  · renombrado, carpetas, estado persistente, informe                 │
+│  · hilo de análisis BPM/tono (librosa) + etiquetas (mutagen)         │
+│  · importación (texto/CSV, Spotify API) · IA (Claude Code)           │
+└───────┬───────────────────────────┬──────────────────────┬─────────┘
+        │ subprocess                │ subprocess           │ archivos
+  sockseek.exe (Soulseek)     claude -p (Claude Code)   listas/, peticiones/,
+                                                        app/estado/, descargas
+```
+
+- **Sin dependencias para el núcleo:** `app.py` solo usa la biblioteca estándar de Python. `librosa`, `mutagen` y
+  `soundfile` son opcionales y se cargan bajo demanda (`analysis_libs()`).
+- **Solo local:** el servidor escucha en `127.0.0.1` (`puerto_web`, 8765 por defecto).
+
+## Integración con Sockseek
+
+Toda la comunicación con Soulseek pasa por `run_sockseek(args)`, que añade `--listen-port <puerto_soulseek>` y
+`--no-progress`, ejecuta sin ventana (`CREATE_NO_WINDOW`) y guarda la salida completa en `app/logs/`.
+
+| Operación | Llamada |
+| --- | --- |
+| Buscar un tema | `sockseek "artist=…, title=…" -s --print json-all --format mp3,flac,wav,aiff --min-bitrate 320 --search-timeout 8000` |
+| Búsqueda libre | `sockseek "<texto>" -s --print json-all …` |
+| Descargar un lote | `sockseek <lista.txt> --input-type list -o <tmp> --no-skip-existing --no-write-index --concurrent-jobs N` (cada línea es un enlace `slsk://usuario/ruta`) |
+| Probar la cuenta | `sockseek "title=test" -s --print json --search-timeout 1500` |
+
+- **Una sola sesión a la vez:** Soulseek expulsa la sesión anterior si la misma cuenta entra dos veces. Por eso las
+  búsquedas son secuenciales y las descargas se agrupan en lotes de N, que una única sesión descarga en paralelo.
+- **Lectura de resultados:** `parse_results()` busca el primer bloque JSON en la salida (`extract_json`) y lo aplana
+  sin depender del formato exacto de cada versión de Sockseek. Usa los campos `filename`, `username`, `bitrate`,
+  `size` y `length`, o el enlace `slsk://` si viene. Si no hay enlace, lo construye como
+  `slsk://<usuario>/<ruta con />`.
+- **Errores:** `explain_error()` traduce los mensajes de Sockseek ("Too many files", "File not shared",
+  "Failed to establish", "stale"…). El usuario que falla entra en `BAD_USERS` durante la sesión.
+
+## Clasificación de versiones
+
+`classify(nombre_archivo, título_lista)` asigna una categoría probando expresiones regulares de más a menos
+específicas, después de quitar del nombre el propio título, para que "La Plena (W Sound 05)" o "Live" dentro del
+título no confundan:
+
+`acapella → instrumental → sped → mashup → djpool (intro/outro/clean/transition…) → live → bootleg → vip → remix
+(remix/rework/refix/flip/relapse) → dub → radio → edit → extended → original → plain (sin etiqueta)`
+
+- **Descarga automática** (`best_original`): considera `extended (0) → original (1) → plain (2) → radio (3)`. Desempata
+  por formato preferido, bitrate, coincidencia con el artista y el orden de Sockseek.
+- **Versión pedida:** si el título de la lista contiene una versión (`requested_version`, por ejemplo
+  "(FISHER Rework)"), solo valen los resultados cuyo nombre incluya las palabras distintivas ("fisher").
+- **Filtro de título** (`title_matches`): al menos el 70 % de las palabras del título base deben aparecer en el
+  nombre del archivo.
+- **Agrupación** (`version_key`): `categoría | remezclador`. El remezclador es la palabra anterior a
+  Remix/Rework/Edit…, descartando palabras genéricas y del título. "Original" y "sin etiqueta" se agrupan juntos.
+  La interfaz muestra un grupo por clave y la descarga de grupo (`queue_group`) prueba hasta 6 copias de esa versión.
+
+## Nombres de archivo
+
+`final_name()`:
+
+- Lista + original o sin etiqueta → `Artista - Título.ext`.
+- Lista + otra versión → `Artista - Título (Ext Mix | Radio Edit | <Remezclador> Remix | …).ext`.
+- Búsqueda libre → nombre original del archivo descargado.
+- `safe_filename()` sustituye los caracteres no válidos en Windows. Si el nombre ya existe, se añade " (2)", " (3)"…
+
+Destino (`out_dir`): `carpeta_descargas[/<lista>][/<año>]`, según `carpeta_por_lista` y `subcarpetas_por_ano`.
+
+## Concurrencia
+
+| Hilo | Función |
+| --- | --- |
+| HTTP (`ThreadingHTTPServer`) | Atiende la interfaz |
+| `worker()` | Consume `JOBS` (búsquedas, procesos de lista) y lanza `run_batch()` cuando `PENDING` llega a N, la cola de búsquedas se vacía o hay una elección manual (prioridad) |
+| `monitor_progress()` | Durante un lote mide cada segundo el tamaño de los archivos `.incomplete` y calcula porcentaje y velocidad (media móvil) |
+| `analysis_worker()` | Consume `ANALYSIS_Q`: analiza y etiqueta cada tema descargado |
+| `ia_generar()` | Un hilo por petición que ejecuta `claude -p` |
+
+Las elecciones manuales se insertan al principio de `PENDING`, así que salen en el siguiente lote.
+
+## Análisis de audio
+
+`analyze_audio(path)` carga hasta 90 s del centro del tema a 22.050 Hz en mono.
+
+- **BPM:** `librosa.feature.tempo` sobre la envolvente de onsets (mediana), afinado con una regresión lineal de los
+  tiempos de pulso de `beat_track` si difiere menos del 6 %. Después se pliega al rango `[bpm_min, bpm_max]`
+  (85–175 por defecto) duplicando o dividiendo.
+- **Tono:** cromagrama CQT de la parte armónica (`effects.harmonic`), correlacionado con los perfiles de
+  Krumhansl-Schmuckler en las 24 tonalidades. Se devuelve en notación musical (`Am`) y Camelot (`8A`).
+- **Etiquetas** (`write_tags`):
+
+  | Formato | BPM | Tono | Estrellas | Comentario |
+  | --- | --- | --- | --- | --- |
+  | MP3 / WAV / AIFF (ID3) | TBPM | TKEY | POPM "Windows Media Player 9 Series" (1/64/128/196/255) | COMM |
+  | FLAC / OGG / Opus (Vorbis) | BPM | INITIALKEY | RATING (0–100) | COMMENT |
+  | M4A | tmpo | ----:com.apple.iTunes:initialkey | ----:com.apple.iTunes:RATING | ©cmt |
+
+  El tono se escribe en Camelot o en notación musical según `formato_tono`.
+
+## Marcador de playlists
+
+El botón **📥 SoulDJ** es un *bookmarklet* (el código está en `BM_CODE` dentro de `index.html`). Al pulsarlo en una
+página compatible:
+
+1. Abre una ventana `about:blank` en el mismo clic, para que no la bloquee el navegador, y muestra el progreso.
+2. Detecta el servicio por el dominio y aplica su lector:
+
+   | Servicio | Filas | Título | Artista |
+   | --- | --- | --- | --- |
+   | Spotify | `[data-testid=tracklist-row]` | `[data-testid=internal-track-link]` | `a[href*="/artist/"]` |
+   | Amazon Music | `[data-testid=TrackItem_Title]` → `HorizontalItem` | `aria-label` | primera línea restante |
+   | Deezer | `[data-testid=title]` → contenedor con `artist`+`duration` | sin el número inicial | `[data-testid=artist]` |
+   | YouTube Music | `ytmusic-responsive-list-item-renderer` | `.title` (limpia "Official Video", "\| álbum"…) | 1.ª columna secundaria |
+   | Apple Music | `[data-testid=track-list-item]` | `track-title` | `track-title-by-line` |
+   | SoundCloud | `.trackList__item` | `.trackItem__trackTitle` (separa "Artista - Título") | `.trackItem__username` |
+   | Tidal | `[data-test=tracklist-row]` | `table-cell-title` | `track-row-artist` |
+   | Beatport | `a[href*="/track/"]` | texto + `MixName` entre paréntesis (sin Original/Extended Mix) | `a[href*="/artist/"]` |
+   | Billboard | `.o-chart-results-list-row-container` | `h3` | `span` hermano (+ año en listas `year-end`) |
+
+3. Baja por todos los contenedores con scroll hasta que el número de temas deja de crecer, porque las listas se
+   cargan según bajas.
+4. Navega a `http://127.0.0.1:<puerto>/#importar=<JSON>` (`{src, name, rows:[[artista, título, año?]]}`). La app lee
+   el fragmento, normaliza artistas ("X & Y", "X x Y", "feat."), quita "[Explicit]" y rellena **Pegar lista**.
+
+Al ser una navegación de nivel superior a `127.0.0.1`, no le afectan CORS ni el contenido mixto.
+
+## Persistencia
+
+| Fichero | Contenido |
+| --- | --- |
+| `app/config.json` | Configuración (ver tabla siguiente) |
+| `app/estado/<lista>.json` | Estado de cada tema: resultados, versión elegida, ruta, BPM/tono, estrellas, ocultos, interrumpidos |
+| `app/estado/_busqueda_libre.json` | Búsquedas libres |
+| `app/logs/*.txt` | Salida de cada llamada a Sockseek y a Claude, y excepciones |
+| `informe_<lista>.csv` | Resumen por lista (`;`) |
+| `sockseek.conf` | Cuenta de Soulseek (`username`, `password` y opciones de Sockseek) |
+
+El estado se escribe de forma atómica (`.tmp` + `os.replace`). Al arrancar, `restore_session()` carga la última
+lista (`ultima_lista`) y marca como *interrumpido* lo que estaba en cola o descargando.
+
+### `config.json`
+
+| Clave | Por defecto | Descripción |
+| --- | --- | --- |
+| `sockseek` | `<carpeta>\sockseek.exe` | Ruta del ejecutable |
+| `carpeta_descargas` | `<carpeta>\Descargas Auto` | Destino |
+| `carpeta_por_lista`, `subcarpetas_por_ano` | `false` | Estructura de carpetas |
+| `puerto_soulseek` | 50001 | Puerto de escucha de Sockseek |
+| `puerto_web` | 8765 | Puerto de la interfaz |
+| `bitrate_minimo` | 320 | kbps mínimos (los formatos sin pérdida siempre valen) |
+| `formatos`, `formato_preferido` | mp3/flac/wav/aiff, mp3 | Formatos aceptados y preferido |
+| `tiempo_busqueda_ms` | 8000 | Duración de cada búsqueda |
+| `descargas_simultaneas` | 3 | Tamaño del lote (1–10) |
+| `analizar_bpm_tono`, `formato_tono`, `bpm_min`, `bpm_max` | true, camelot, 85, 175 | Análisis |
+| `spotify_id`, `spotify_secret` | vacío | Importación por API (opcional) |
+| `extra_args` | `[]` | Argumentos extra para Sockseek |
+
+## API HTTP local
+
+Todas las rutas devuelven JSON. Las `POST` reciben JSON.
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/` | Interfaz |
+| GET | `/audio/<id>` | Archivo descargado (admite `Range`, para el reproductor) |
+| GET | `/api/estado` | Estado completo: temas, búsquedas libres, cola, velocidad, configuración, análisis |
+| GET | `/api/listas` | CSV disponibles en `listas/` |
+| GET | `/api/peticiones` | Peticiones de la IA con su estado |
+| GET | `/api/cuenta` | ¿Hay cuenta de Soulseek? Devuelve el usuario |
+| GET | `/api/ia_estado` | Claude Code, sesión y skill |
+| POST | `/api/cargar` | `{lista}` carga un CSV |
+| POST | `/api/ejecutar` | `{modo: auto\|buscar, ids?}` pone en cola |
+| POST | `/api/elegir` | `{id, idx}` descarga una copia concreta (con prioridad) |
+| POST | `/api/elegir_grupo` | `{id, vkey}` descarga la mejor copia de una versión (con prioridad) |
+| POST | `/api/reintentar` | `{id, artist?, title?}` repite la búsqueda de un tema |
+| POST | `/api/reintentar_fallidas` | Vuelve a poner en cola los errores |
+| POST | `/api/continuar`, `/api/descartar_continuar` | Retoma o descarta lo interrumpido |
+| POST | `/api/parar` | Vacía la cola y detiene Sockseek |
+| POST | `/api/limpiar_completados`, `/api/mostrar_ocultos` | Ocultar o mostrar lo descargado |
+| POST | `/api/buscar_libre`, `/api/borrar_libre` | Búsqueda manual |
+| POST | `/api/valorar` | `{id, estrellas}` guarda la valoración en la app y en el archivo |
+| POST | `/api/analizar` | Pone en cola el análisis BPM/tono |
+| POST | `/api/config` | Cambia carpeta, subcarpetas, bitrate, simultáneas, claves de Spotify |
+| POST | `/api/examinar` | Selector de carpeta nativo (tkinter) |
+| POST | `/api/abrir` | `{que: descargas\|logs\|listas\|peticiones}` abre la carpeta en el Explorador |
+| POST | `/api/importar_texto` | `{texto, nombre}` texto o CSV → lista |
+| POST | `/api/importar_spotify` | `{url, nombre}` playlist o álbum por la API de Spotify |
+| POST | `/api/ver_lista` | `{archivo}` vista previa de una lista |
+| POST | `/api/peticion`, `/api/borrar_peticion` | Crear (validada) o borrar una petición de IA |
+| POST | `/api/ia_instalar_skill` | Copia la skill a `~/.claude/skills` |
+| POST | `/api/ia_generar` | `{fichero}` ejecuta Claude Code sobre una petición |
+| POST | `/api/cuenta`, `/api/cuenta_probar` | Guardar la cuenta de Soulseek o probar la conexión |
+
+## Formato de las listas (CSV)
+
+Cabecera: `Year,Artist,Title,Genre`. También se aceptan `Artista/Título/Tema/Año/Género`. Columnas opcionales
+`SearchArtist` y `SearchTitle` para forzar los términos de búsqueda. Codificación UTF-8 (con o sin BOM), separador
+`,` o `;`.
+
+Términos de búsqueda por defecto (`search_terms`): primer artista y título sin paréntesis, más las palabras del
+remezclador si la lista pide una versión concreta.
+
+## Instalador
+
+`installer/instalar.ps1` es un script de PowerShell 5.1 con interfaz WinForms. Cada casilla es una función
+`Step-*` independiente: `Step-App` (zip de la rama `main`; solo sobrescribe código), `Step-Sockseek` (API de GitHub
+→ asset Windows x64), `Step-Python` (winget `Python.Python.3.12`), `Step-Libs` (pip `--user`), `Step-Claude`
+(instalador oficial), `Step-Skill` (copia a `%USERPROFILE%\.claude\skills`) y `Step-Desktop` (acceso directo con
+WScript.Shell). `instalar.bat` lo lanza con `-STA -ExecutionPolicy Bypass`, usando la copia local si existe o
+descargándolo de GitHub si no.

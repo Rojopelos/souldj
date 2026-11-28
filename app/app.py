@@ -1,0 +1,1782 @@
+# -*- coding: utf-8 -*-
+"""
+SoulDJ - Descargas Soulseek para DJ (usa sockseek.exe por debajo)
+- Busca cada tema de una lista y clasifica las versiones encontradas.
+- Descarga automáticamente la versión original (Extended > Original > sin etiqueta > Radio Edit).
+- Muestra las demás versiones para descargarlas con un clic.
+- Renombra cada archivo como "Artista - Título" de la lista, todo en una carpeta sin subcarpetas.
+Solo usa la librería estándar de Python.
+"""
+import base64, urllib.request, urllib.parse, urllib.error
+import csv, json, os, queue, re, shutil, subprocess, sys, threading, time, traceback, unicodedata, uuid, webbrowser
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(APP_DIR)  # C:\SOULSEEK
+CONFIG_PATH = os.path.join(APP_DIR, "config.json")
+LOG_DIR = os.path.join(APP_DIR, "logs")
+TMP_DIR = os.path.join(APP_DIR, "tmp")
+STATE_DIR = os.path.join(APP_DIR, "estado")
+LISTS_DIR = os.path.join(BASE_DIR, "listas")
+REQ_DIR = os.path.join(BASE_DIR, "peticiones")
+AUDIO_EXT = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".ogg", ".opus", ".alac"}
+LOSSLESS = {".flac", ".wav", ".aiff", ".aif", ".alac"}
+
+DEFAULT_CONFIG = {
+    "sockseek": os.path.join(BASE_DIR, "sockseek.exe"),
+    "carpeta_descargas": os.path.join(BASE_DIR, "Descargas Auto"),
+    "puerto_soulseek": 50001,
+    "puerto_web": 8765,
+    "bitrate_minimo": 320,
+    "formatos": ["mp3", "flac", "wav", "aiff"],
+    "formato_preferido": "mp3",
+    "tiempo_busqueda_ms": 8000,
+    "subcarpetas_por_ano": False,
+    "descargas_simultaneas": 3,
+    "analizar_bpm_tono": True,
+    "formato_tono": "camelot",
+    "bpm_min": 85,
+    "bpm_max": 175,
+    "spotify_id": "",
+    "spotify_secret": "",
+    "carpeta_por_lista": False,
+    "extra_args": [],
+}
+
+for d in (LOG_DIR, TMP_DIR, STATE_DIR, LISTS_DIR, REQ_DIR):
+    os.makedirs(d, exist_ok=True)
+
+
+def save_config():
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(CFG, f, ensure_ascii=False, indent=2)
+
+
+def load_config():
+    cfg = dict(DEFAULT_CONFIG)
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, encoding="utf-8") as f:
+                cfg.update(json.load(f))
+        except Exception:
+            pass
+    else:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    return cfg
+
+
+CFG = load_config()
+
+# ----------------------------------------------------------------- utilidades de texto
+
+def strip_accents(s):
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+def norm(s):
+    s = strip_accents(str(s)).lower()
+    s = s.replace("$", "s").replace("&", " ")
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def tokens(s):
+    return [t for t in norm(s).split() if len(t) >= 2 or t.isdigit()]
+
+
+VERSION_WORDS = r"remix|rmx|rework|re-work|edit|version|relapse|flip|refix|bootleg|vip|mix|dub|cover|live"
+GENERIC_WORDS = {"remix", "rmx", "rework", "re", "work", "edit", "version", "relapse", "flip", "refix",
+                 "bootleg", "vip", "mix", "extended", "original", "radio", "club", "dub", "the", "and", "feat", "ft"}
+
+
+def split_title(title):
+    """Devuelve (titulo_base, partes_entre_parentesis)."""
+    parts = re.findall(r"[\(\[]([^\)\]]*)[\)\]]", title)
+    base = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", title).strip()
+    return base or title, parts
+
+
+def requested_version(title):
+    """Si el título de la lista pide una versión concreta (remix, rework, edit...), devuelve sus palabras clave."""
+    _, parts = split_title(title)
+    for p in parts:
+        if re.search(VERSION_WORDS, p, re.I) and not re.search(r"^\s*(extended|original)( mix)?\s*$", p, re.I):
+            words = [t for t in tokens(p) if t not in GENERIC_WORDS]
+            kind = "remix" if re.search(r"remix|rmx", p, re.I) else ("edit" if re.search(r"edit", p, re.I) else "rework")
+            return {"texto": p, "palabras": words, "tipo": kind}
+    return None
+
+
+def search_terms(artist, title):
+    first_artists = ", ".join([a.strip() for a in re.split(r",|&| x | feat\.? | ft\.? ", artist) if a.strip()][:1])
+    base, _ = split_title(title)
+    req = requested_version(title)
+    t = base
+    if req and req["palabras"]:
+        t = base + " " + " ".join(req["palabras"])
+    clean = lambda s: re.sub(r"[,=]", " ", s).strip()
+    return clean(first_artists), clean(t)
+
+
+def safe_filename(s):
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", s)
+    s = re.sub(r"\s+", " ", s).strip().rstrip(".")
+    return s[:180]
+
+
+# ----------------------------------------------------------------- clasificación de versiones
+CATS = [  # (clave, etiqueta, regex)  el orden importa: primero lo más específico
+    ("acapella", "Acapella", r"a\s?cap+el+a|acapela"),
+    ("instrumental", "Instrumental", r"instrumental|karaoke"),
+    ("sped", "Sped up / Slowed", r"sped up|speed up|slowed|nightcore|reverb"),
+    ("mashup", "Mashup", r"mash ?up"),
+    ("djpool", "DJ pool (intro/clean...)", r"\b(intro|outro|clean|dirty|quick hit|transition|short|redrum|hype)\b"),
+    ("live", "Live", r"\blive\b|en vivo|en directo"),
+    ("bootleg", "Bootleg", r"bootleg"),
+    ("vip", "VIP", r"\bvip\b"),
+    ("remix", "Remix / Rework", r"remix|\brmx\b|rework|re-work|refix|\bflip\b|relapse"),
+    ("dub", "Dub", r"\bdub\b"),
+    ("radio", "Radio edit", r"radio (edit|mix|version)|single (edit|version)"),
+    ("edit", "Edit", r"\bedit\b"),
+    ("extended", "Extended mix", r"extended|club mix|12 ?inch|\b12\"|full length"),
+    ("original", "Original mix", r"original (mix|version)|\bom\b"),
+]
+AUTO_RANK = {"extended": 0, "original": 1, "plain": 2, "radio": 3}
+CAT_LABEL = {k: l for k, l, _ in CATS}
+CAT_LABEL["plain"] = "Sin etiqueta (original)"
+
+
+VERSION_HINT = r"remix|rmx|rework|refix|flip|relapse|edit|mix|version|extended|bootleg|vip|dub|live|acapella|instrumental|mashup|intro|outro|transition"
+
+
+def version_text(basename):
+    """Texto de versión: lo que va entre paréntesis/corchetes y los tramos ' - xxx Remix' sin paréntesis."""
+    stem = os.path.splitext(basename)[0]
+    parts = [p.strip() for p in re.findall(r"[\(\[]([^\)\]]*)[\)\]]", stem) if p.strip()]
+    for seg in re.split(r"\s+-\s+", re.sub(r"[\(\[][^\)\]]*[\)\]]", "", stem))[1:]:
+        seg = seg.strip()
+        if re.search(VERSION_HINT, seg, re.I) and seg not in parts:
+            parts.append(seg)
+    clean = []
+    for p in parts:
+        if re.search(r"www\.|\.(com|org|net)\b", p, re.I):
+            continue
+        p = re.sub(r"\b\d{2,3}(\.\d+)?\s*-?\s*\d{0,3}\s*bpm\b|\b\d{2,3}\s*$|\b\d{1,2}[AB]\b", "", p, flags=re.I)
+        p = re.sub(r"\s+", " ", p).strip(" -_")
+        if p:
+            clean.append(p)
+    return "; ".join(clean)
+
+
+VK_GENERIC = {"extended", "mix", "radio", "original", "club", "the", "a", "and", "feat", "ft", "version", "dj", "short", "dirty", "clean", "intro", "outro"}
+
+
+def version_key(cat, basename, list_title=""):
+    """Agrupa copias de la misma versión aunque el nombre cambie (números de pista, sellos, webs, feat...).
+    Clave = categoría + nombre del remezclador (la palabra antes de Remix/Rework/Edit...)."""
+    stem = norm(os.path.splitext(basename)[0])
+    base_words = set(tokens(split_title(list_title)[0])) if list_title else set()
+    who = set()
+    for m in re.finditer(r"([a-z0-9]+) (remix|rmx|rework|edit|flip|refix|bootleg|vip|dub|relapse)\b", stem):
+        w = m.group(1)
+        if w not in VK_GENERIC and w not in base_words and not w.isdigit():
+            who.add(w)
+    extra = []
+    if cat not in ("extended",) and re.search(r"\bextended\b", stem):
+        extra.append("ext")
+    gcat = "original" if cat in ("original", "plain") else cat   # "Original Mix" y "sin etiqueta" son la misma versión
+    return gcat + "|" + " ".join(sorted(who) + extra)
+
+
+def classify(basename, list_title):
+    name = strip_accents(basename).lower()
+    base, _ = split_title(list_title)
+    # quitamos el título de la lista para no confundir "La Plena (W Sound 05)" o "Live" dentro del título
+    for t in sorted(set([norm(list_title), norm(base)]), key=len, reverse=True):
+        if t:
+            name_n = norm(name).replace(t, " ")
+            break
+    else:
+        name_n = norm(name)
+    probe = name_n + " " + " ".join(norm(p) for p in re.findall(r"[\(\[]([^\)\]]*)[\)\]]", name))
+    title_n = norm(list_title)
+    for key, _, rx in CATS:
+        if re.search(rx, probe) and not re.search(rx, title_n):
+            return key
+    return "plain"
+
+
+def title_matches(path, artist, title):
+    fname = os.path.basename(path.replace("\\", "/"))
+    fn = norm(fname)
+    base, _ = split_title(title)
+    tt = tokens(base) or tokens(title)
+    if not tt:
+        return True, 0
+    hit = sum(1 for t in tt if t in fn.split() or t in fn)
+    ratio = hit / len(tt)
+    full = norm(path)
+    art = [t for t in tokens(artist) if len(t) > 2]
+    art_hit = any(t in full for t in art)
+    return ratio >= 0.7, (1 if art_hit else 0)
+
+
+# ----------------------------------------------------------------- llamadas a sockseek
+
+def decode(b):
+    for enc in ("utf-8", "cp1252", "cp850"):
+        try:
+            return b.decode(enc)
+        except Exception:
+            pass
+    return b.decode("utf-8", "replace")
+
+
+def log_write(name, text):
+    path = os.path.join(LOG_DIR, time.strftime("%Y%m%d-%H%M%S-") + safe_filename(name)[:60] + ".txt")
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    except Exception:
+        pass
+    return path
+
+
+CURRENT_PROC = {"p": None}
+
+
+def run_sockseek(args, label, timeout=600):
+    cmd = [CFG["sockseek"]] + args + ["--listen-port", str(CFG["puerto_soulseek"]), "--no-progress"] + list(CFG.get("extra_args", []))
+    flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+    env = dict(os.environ, DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION="0", NO_COLOR="1")
+    p = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, creationflags=flags, env=env)
+    CURRENT_PROC["p"] = p
+    try:
+        out, _ = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        out, _ = p.communicate()
+    finally:
+        CURRENT_PROC["p"] = None
+    text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", decode(out or b""))
+    log_write(label, "CMD: " + " ".join('"%s"' % c if " " in c else c for c in cmd) + "\nRC: %s\n\n" % p.returncode + text)
+    return p.returncode, text
+
+
+def extract_json(text):
+    """Busca el primer bloque JSON (lista u objeto) en la salida."""
+    dec = json.JSONDecoder()
+    found = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c in "[{":
+            try:
+                obj, end = dec.raw_decode(text, i)
+                found.append(obj)
+                i = end
+                continue
+            except Exception:
+                pass
+        i += 1
+    for obj in found:
+        if isinstance(obj, list) and obj and isinstance(obj[0], dict):
+            return obj
+        if isinstance(obj, dict):
+            for v in obj.values():
+                if isinstance(v, list) and v and isinstance(v[0], dict):
+                    return v
+    if found and isinstance(found[0], dict):
+        return [found[0]]
+    return []
+
+
+def flatten(d, out=None, prefix=""):
+    if out is None:
+        out = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            kl = str(k).lower()
+            if isinstance(v, (dict, list)):
+                flatten(v, out, kl + ".")
+            else:
+                out.setdefault(kl, v)
+                out.setdefault(prefix + kl, v)
+    elif isinstance(d, list):
+        for v in d:
+            flatten(v, out, prefix)
+    return out
+
+
+def pick(flat, *names):
+    for n in names:
+        for k, v in flat.items():
+            if (k == n or k.endswith("." + n)) and v not in (None, ""):
+                return v
+    return None
+
+
+def parse_results(text):
+    items = extract_json(text)
+    res = []
+    for it in items:
+        flat = flatten(it)
+        fname = pick(flat, "filename", "fullpath", "fullname", "path", "file", "name")
+        user = pick(flat, "username", "user", "peer")
+        link = None
+        for v in flat.values():
+            if isinstance(v, str) and v.startswith("slsk://"):
+                link = v
+                break
+        if not fname and link:
+            fname = link.split("/", 3)[-1]
+        if not fname:
+            continue
+        fname = str(fname)
+        if not link and user:
+            link = "slsk://%s/%s" % (user, fname.replace("\\", "/"))
+        br = pick(flat, "bitrate", "bitRate".lower())
+        size = pick(flat, "size", "filesize")
+        length = pick(flat, "length", "duration")
+        try:
+            br = int(br) if br is not None else None
+        except Exception:
+            br = None
+        try:
+            size = int(size) if size is not None else None
+        except Exception:
+            size = None
+        res.append({"filename": fname, "user": user, "link": link, "bitrate": br, "size": size, "length": length})
+    return res
+
+
+# ----------------------------------------------------------------- estado
+
+LOCK = threading.RLock()
+STATE = {"lista": None, "tracks": [], "libre": [], "busy": False, "current": "", "stop": False, "msg": ""}
+FREE_ID = [100000]
+JOBS = queue.Queue()
+
+
+def state_path(name):
+    return os.path.join(STATE_DIR, safe_filename(os.path.splitext(name)[0]) + ".json")
+
+
+LIBRE_PATH = os.path.join(STATE_DIR, "_busqueda_libre.json")
+
+
+def save_state():
+    with LOCK:
+        try:
+            if STATE["lista"]:
+                tmp = state_path(STATE["lista"]) + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(STATE["tracks"], f, ensure_ascii=False)
+                os.replace(tmp, state_path(STATE["lista"]))
+                write_report()
+            with open(LIBRE_PATH, "w", encoding="utf-8") as f:
+                json.dump(STATE["libre"][:200], f, ensure_ascii=False)
+        except Exception:
+            log_write("excepcion guardando", traceback.format_exc())
+
+
+def restore_session():
+    """Al arrancar: recupera la última lista, sus resultados y las búsquedas libres."""
+    if os.path.exists(LIBRE_PATH):
+        try:
+            with open(LIBRE_PATH, encoding="utf-8") as f:
+                libre = json.load(f)
+            for t in libre:
+                if t["status"] in ("buscando", "descargando", "en cola"):
+                    t["status"] = "encontrado" if t.get("results") else "pendiente"
+                t.pop("prog", None)
+                for r in t.get("results", []):
+                    r.pop("state", None)
+            STATE["libre"] = libre
+            if libre:
+                FREE_ID[0] = max(FREE_ID[0], max(t["id"] for t in libre))
+        except Exception:
+            pass
+    last = CFG.get("ultima_lista")
+    if last and os.path.exists(os.path.join(LISTS_DIR, last)):
+        try:
+            load_list(last)
+        except Exception:
+            log_write("excepcion restaurando", traceback.format_exc())
+
+
+def write_report():
+    path = os.path.join(BASE_DIR, "informe_" + safe_filename(os.path.splitext(STATE["lista"])[0]) + ".csv")
+    try:
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f, delimiter=";")
+            w.writerow(["Año", "Artista", "Título", "Estado", "Archivo final", "Versión bajada", "Versiones encontradas"])
+            for t in STATE["tracks"]:
+                w.writerow([t.get("year", ""), t["artist"], t["title"], t["status"], t.get("final", ""),
+                            CAT_LABEL.get(t.get("final_cat", ""), ""), len(t.get("results", []))])
+    except Exception:
+        pass
+
+
+def read_list(path):
+    tracks = []
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        sample = f.read(4096)
+        f.seek(0)
+        delim = ";" if sample.count(";") > sample.count(",") else ","
+        r = csv.DictReader(f, delimiter=delim)
+        cols = {c.lower().strip(): c for c in (r.fieldnames or [])}
+        def col(*names):
+            for n in names:
+                if n in cols:
+                    return cols[n]
+        ca, ct = col("artist", "artista"), col("title", "titulo", "título", "tema", "track")
+        cy, cg = col("year", "año", "ano"), col("genre", "genero", "género", "estilo")
+        csa, cst = col("searchartist"), col("searchtitle")
+        for i, row in enumerate(r):
+            a, t = (row.get(ca) or "").strip(), (row.get(ct) or "").strip()
+            if not t:
+                continue
+            sa, st = search_terms(a, t)
+            tracks.append({"id": i, "artist": a, "title": t, "year": (row.get(cy) or "").strip() if cy else "",
+                           "genre": (row.get(cg) or "").strip() if cg else "",
+                           "s_artist": (row.get(csa) or "").strip() if csa and row.get(csa) else sa,
+                           "s_title": (row.get(cst) or "").strip() if cst and row.get(cst) else st,
+                           "status": "pendiente", "results": [], "final": "", "final_cat": "", "error": ""})
+    return tracks
+
+
+def load_list(name):
+    path = os.path.join(LISTS_DIR, name)
+    tracks = read_list(path)
+    sp = state_path(name)
+    if os.path.exists(sp):
+        try:
+            with open(sp, encoding="utf-8") as f:
+                old = {(o["artist"], o["title"]): o for o in json.load(f)}
+            for t in tracks:
+                o = old.get((t["artist"], t["title"]))
+                if o:
+                    for k in ("status", "results", "final", "final_cat", "error", "oculto", "final_path",
+                              "bpm", "key", "camelot", "kbps", "analisis", "rating"):
+                        if k in o:
+                            t[k] = o[k]
+                    for r in t.get("results", []):
+                        r.pop("state", None)
+                        if "base" in r:
+                            r["vkey"] = version_key(r.get("cat", "plain"), r["base"], t["title"])
+                    if o.get("interrumpido"):
+                        t["interrumpido"] = True
+                    if t["status"] in ("buscando", "descargando", "en cola"):
+                        t["status"] = "pendiente"
+                        t["interrumpido"] = True
+                    t.pop("prog", None)
+        except Exception:
+            pass
+    for t in tracks:
+        if t.get("final") and t.get("analisis") in ("pendiente", "analizando"):
+            t["analisis"] = "pendiente"
+            ANALYSIS_Q.put(t["id"])
+    with LOCK:
+        STATE["lista"] = name
+        STATE["tracks"] = tracks
+    if CFG.get("ultima_lista") != name:
+        CFG["ultima_lista"] = name
+        save_config()
+    save_state()
+
+
+# ----------------------------------------------------------------- lógica principal
+
+SHORT_TAG = {"extended": "Ext Mix", "radio": "Radio Edit", "edit": "Edit", "dub": "Dub", "vip": "VIP",
+             "bootleg": "Bootleg", "live": "Live", "mashup": "Mashup", "acapella": "Acapella",
+             "instrumental": "Instrumental", "sped": "Sped Up", "djpool": "DJ Pool"}
+
+
+def final_name(t, res=None, cat=None, ext=".mp3"):
+    """Original Mix / sin etiqueta -> 'Artista - Título'. Cualquier otra versión lleva la versión al final,
+    p. ej. 'Artista - Título (Ext Mix)' o 'Artista - Título (Michael Bibi Remix)'."""
+    if t.get("free") and res is not None:
+        # Búsqueda libre: se guarda con el nombre original del archivo descargado
+        stem = os.path.splitext(os.path.basename(res["filename"].replace("\\", "/")))[0]
+        return safe_filename(stem) + ext.lower()
+    name = "%s - %s" % (t["artist"], t["title"])
+    if res is not None and cat not in ("original", "plain"):
+        tag = ""
+        vt = version_text(os.path.basename(res["filename"].replace("\\", "/")))
+        if cat == "remix" and vt:
+            m = [p for p in vt.split("; ") if re.search(r"remix|rmx|rework|refix|flip|relapse", p, re.I)]
+            tag = m[0] if m else vt
+        else:
+            tag = SHORT_TAG.get(cat, vt)
+        if tag and norm(tag) not in norm(t["title"]):
+            name += " (%s)" % tag
+    return safe_filename(name) + ext.lower()
+
+
+def out_dir(t):
+    d = CFG["carpeta_descargas"]
+    if CFG.get("carpeta_por_lista") and not t.get("free") and STATE.get("lista"):
+        d = os.path.join(d, safe_filename(os.path.splitext(STATE["lista"])[0]))
+    if CFG.get("subcarpetas_por_ano") and t.get("year"):
+        d = os.path.join(d, safe_filename(str(t["year"])))
+    return d
+
+
+def existing_final(t):
+    out = out_dir(t)
+    base = safe_filename("%s - %s" % (t["artist"], t["title"]))
+    if os.path.isdir(out):
+        for f in os.listdir(out):
+            stem, ext = os.path.splitext(f)
+            if (stem == base or stem.startswith(base + " (")) and ext.lower() in AUDIO_EXT:
+                return f
+    return None
+
+
+def do_search(t):
+    t["status"] = "buscando"
+    STATE["current"] = "Buscando: %s - %s" % (t["artist"], t["title"])
+    if t.get("free"):
+        query = t["s_title"]
+    else:
+        query = "artist=%s, title=%s" % (t["s_artist"], t["s_title"]) if t["s_artist"] else "title=%s" % t["s_title"]
+    args = [query, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
+            "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
+    rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=180)
+    if "login failed" in out.lower():
+        t["status"] = "error"
+        t["error"] = "No pudo entrar en Soulseek: " + out.strip().splitlines()[-1][:200]
+        return
+    raw = parse_results(out)
+    req = requested_version(t["title"])
+    results = []
+    for i, r in enumerate(raw):
+        ext = os.path.splitext(r["filename"])[1].lower()
+        if ext not in AUDIO_EXT:
+            continue
+        if r["bitrate"] and ext not in LOSSLESS and r["bitrate"] < CFG["bitrate_minimo"]:
+            continue
+        if t.get("free"):
+            ok, art = True, 0
+        else:
+            ok, art = title_matches(r["filename"], t["artist"], t["title"])
+        if not ok:
+            continue
+        bn = os.path.basename(r["filename"].replace("\\", "/"))
+        cat = classify(bn, t["title"])
+        is_req = False
+        if req:
+            fn = norm(r["filename"])
+            is_req = all(w in fn for w in req["palabras"]) if req["palabras"] else (cat in ("remix", "edit"))
+        r.update({"idx": len(results), "ext": ext, "cat": cat, "label": CAT_LABEL.get(cat, cat), "version": version_text(bn),
+                  "vkey": version_key(cat, bn, t["title"]),
+                  "base": bn, "order": i, "art": art, "requested": is_req})
+        results.append(r)
+    t["results"] = results
+    if not results:
+        t["status"] = "no encontrado"
+        t["error"] = "" if raw else ("Sin resultados" if rc == 0 else "Sockseek terminó con código %s (ver logs)" % rc)
+    else:
+        t["status"] = "encontrado"
+
+
+def best_original(t):
+    req = requested_version(t["title"])
+    pref = "." + CFG["formato_preferido"].lower()
+    def key(r):
+        return (AUTO_RANK.get(r["cat"], 9) if not req else (0 if r["cat"] == "extended" else 1),
+                0 if r["ext"] == pref else 1, -(r["bitrate"] or 0) if r["ext"] not in LOSSLESS else -320,
+                -r["art"], r["order"])
+    if req:
+        cands = [r for r in t["results"] if r["requested"]]
+    else:
+        cands = [r for r in t["results"] if r["cat"] in AUTO_RANK]
+    return sorted(cands, key=key)[0] if cands else None
+
+
+BAD_USERS = set()
+ERRORS_ES = [
+    ("too many files", "el usuario tiene la cola llena (Too many files)"),
+    ("file not shared", "el usuario ya no comparte ese archivo"),
+    ("failed to establish", "no se pudo conectar con el usuario"),
+    ("stale", "la descarga se quedó parada (usuario lento)"),
+    ("timed out", "tiempo de espera agotado"),
+    ("reported as failed", "el usuario canceló la transferencia"),
+]
+
+
+def explain_error(text):
+    low = text.lower()
+    for k, v in ERRORS_ES:
+        if k in low:
+            return v
+    return "falló la descarga (ver logs)"
+
+
+def place_file(t, r, src):
+    """Mueve el archivo descargado a su carpeta final con el nombre correcto."""
+    dest_dir = out_dir(t)
+    os.makedirs(dest_dir, exist_ok=True)
+    name = final_name(t, r, r["cat"], os.path.splitext(src)[1])
+    dst = os.path.join(dest_dir, name)
+    n = 2
+    while os.path.exists(dst):
+        stem, ext = os.path.splitext(name)
+        dst = os.path.join(dest_dir, "%s (%d)%s" % (stem, n, ext))
+        n += 1
+    shutil.move(src, dst)
+    r["downloaded"] = os.path.basename(dst)
+    r["path"] = dst
+    r.pop("failed", None)
+    if not t.get("final"):
+        t["final"], t["final_cat"] = os.path.basename(dst), r["cat"]
+        t["final_path"] = dst
+        t["analisis"] = "pendiente"
+        ANALYSIS_Q.put(t["id"])
+    t["status"] = "descargado"
+    t["error"] = ""
+
+
+def error_for(out, r):
+    """Busca en la salida el error asociado a este archivo concreto."""
+    key = norm(os.path.splitext(r["base"])[0])[:40]
+    lines = out.splitlines()
+    for i, ln in enumerate(lines):
+        if key and key in norm(ln):
+            chunk = "\n".join(lines[i:i + 8])
+            if re.search(r"exception|rejected|failed|stale|timed out", chunk, re.I):
+                return explain_error(chunk)
+    return explain_error(out)
+
+
+PENDING = []   # descargas a lanzar juntas: (track, resultado, es_auto)
+
+
+def same_file(want_base, got_name):
+    got = got_name[:-len(".incomplete")] if got_name.endswith(".incomplete") else got_name
+    want = norm(os.path.splitext(want_base)[0])
+    got = norm(os.path.splitext(got)[0])
+    return got == want or (len(want) > 8 and (got.startswith(want[:30]) or want.startswith(got[:30])))
+
+
+def monitor_progress(tmp, batch, done_flag):
+    """Mide el progreso mirando cuánto ocupa cada archivo mientras se descarga."""
+    last = {}
+    while not done_flag["v"]:
+        now = time.time()
+        sizes = []
+        for root, _, fs in os.walk(tmp):
+            for f in fs:
+                if f.startswith("_lista"):
+                    continue
+                try:
+                    sizes.append((f, os.path.getsize(os.path.join(root, f))))
+                except OSError:
+                    pass
+        total_speed = 0
+        for t, r, _ in batch:
+            cur = max((sz for f, sz in sizes if same_file(r["base"], f)), default=0)
+            prev_t, prev_b, spd = last.get(id(t), (now, 0, 0))
+            dt = now - prev_t
+            if dt >= 0.9:
+                inst = max(0, (cur - prev_b) / dt)
+                spd = inst if spd == 0 else spd * 0.6 + inst * 0.4
+                last[id(t)] = (now, cur, spd)
+            elif id(t) not in last:
+                last[id(t)] = (now, cur, 0)
+            total = r.get("size") or 0
+            pct = min(100, round(cur * 100 / total)) if total else None
+            t["prog"] = {"pct": pct, "bytes": cur, "total": total, "speed": round(spd), "file": r["base"]}
+            total_speed += spd
+        STATE["speed"] = round(total_speed)
+        time.sleep(1)
+    STATE["speed"] = 0
+
+
+def run_batch():
+    """Descarga varias canciones a la vez con una sola sesión de sockseek."""
+    batch = PENDING[:CFG.get("descargas_simultaneas", 3)]
+    del PENDING[:len(batch)]
+    if not batch:
+        return
+    tmp = os.path.join(TMP_DIR, uuid.uuid4().hex[:8])
+    os.makedirs(tmp, exist_ok=True)
+    lst = os.path.join(tmp, "_lista.txt")
+    with open(lst, "w", encoding="utf-8") as f:
+        for t, r, _ in batch:
+            f.write('"%s"\n' % r["link"].replace('"', ""))
+            t["status"] = "descargando"
+            r["state"] = "descargando"
+    names = ", ".join(t["title"] for t, _, _ in batch)
+    STATE["current"] = "Descargando %d a la vez: %s" % (len(batch), names[:120])
+    out = ""
+    done_flag = {"v": False}
+    mon = threading.Thread(target=monitor_progress, args=(tmp, batch, done_flag), daemon=True)
+    mon.start()
+    try:
+        rc, out = run_sockseek([lst, "--input-type", "list", "-o", tmp, "--no-skip-existing", "--no-write-index",
+                                "--concurrent-jobs", str(len(batch))], "descarga x%d %s" % (len(batch), names[:40]), timeout=3600)
+    except Exception:
+        log_write("excepcion", traceback.format_exc())
+    done_flag["v"] = True
+    mon.join(3)
+    for t, r, _ in batch:
+        t.pop("prog", None)
+        r.pop("state", None)
+    files = []
+    for root, _, fs in os.walk(tmp):
+        for f in fs:
+            if os.path.splitext(f)[1].lower() in AUDIO_EXT:
+                files.append(os.path.join(root, f))
+    used = set()
+    for t, r, auto in batch:
+        want = norm(os.path.splitext(r["base"])[0])
+        match = None
+        for fp in files:
+            if fp in used:
+                continue
+            got = norm(os.path.splitext(os.path.basename(fp))[0])
+            if got == want or (len(want) > 8 and (got.startswith(want[:30]) or want.startswith(got[:30]))):
+                match = fp
+                break
+        try:
+            if match:
+                used.add(match)
+                place_file(t, r, match)
+            else:
+                why = error_for(out, r)
+                if r.get("user"):
+                    BAD_USERS.add(r["user"])
+                r["failed"] = why
+                t["status"] = "error"
+                t["error"] = "Falló con %s: %s." % (r.get("user") or "?", why)
+                if auto and not STATE["stop"]:
+                    queue_best(t)   # prueba con la siguiente mejor versión
+                elif auto is None and not STATE["stop"]:
+                    queue_group(t, r.get("vkey"), front=True)   # misma versión, otra copia, con prioridad
+        except Exception as e:
+            t["status"], t["error"] = "error", str(e)[:300]
+    shutil.rmtree(tmp, ignore_errors=True)
+    save_state()
+
+
+def queue_best(t):
+    """Elige la mejor versión original aún no probada y la pone en la cola de descargas."""
+    tried = t.setdefault("tried", [])
+    if len(tried) >= 6:
+        t["error"] = (t.get("error") or "") + " Probadas 6 fuentes; pulsa Reintentar más tarde o elige otra versión."
+        return False
+    pool = [x for x in t["results"] if x["idx"] not in tried and x.get("user") not in BAD_USERS]
+    best = best_original(dict(t, results=pool))
+    if not best:
+        if not tried:
+            t["status"] = "solo versiones" if t["results"] else t["status"]
+            t["error"] = "No hay versión original; elige una de la lista" if t["results"] else t["error"]
+        return False
+    tried.append(best["idx"])
+    t["status"] = "en cola"
+    best["state"] = "en cola"
+    PENDING.append((t, best, True))
+    return True
+
+
+def queue_group(t, vkey, front=False):
+    """Descarga la mejor copia de una versión concreta; si falla, prueba la siguiente copia (hasta 6)."""
+    tried = t.setdefault("tried_group", [])
+    if len(tried) >= 6:
+        t["error"] = (t.get("error") or "") + " Probadas 6 copias de esa versión."
+        return False
+    pref = "." + CFG["formato_preferido"].lower()
+    cands = [x for x in t["results"] if x.get("vkey") == vkey and x["idx"] not in tried
+             and x.get("user") not in BAD_USERS and not x.get("downloaded")]
+    if not cands:
+        return False
+    cands.sort(key=lambda r: (0 if r["ext"] == pref else 1, -(r["bitrate"] or (320 if r["ext"] in LOSSLESS else 0)), r["order"]))
+    best = cands[0]
+    tried.append(best["idx"])
+    t["status"] = "en cola"
+    best["state"] = "en cola"
+    if front:
+        PENDING.insert(0, (t, best, None))
+    else:
+        PENDING.append((t, best, None))
+    return True
+
+
+def process(t, auto_download):
+    try:
+        if auto_download and not t.get("final"):
+            ex = existing_final(t)
+            if ex:
+                t["final"], t["status"] = ex, "descargado"
+                t["final_path"] = os.path.join(out_dir(t), ex)
+                return
+        if not t["results"] or t["status"] in ("pendiente", "no encontrado") or (t["status"] == "error" and not t.get("tried")):
+            do_search(t)
+            save_state()
+        if auto_download and t["results"] and not t.get("final"):
+            t["tried"] = []
+            queue_best(t)
+    except Exception as e:
+        t["status"] = "error"
+        t["error"] = str(e)[:300]
+        log_write("excepcion", traceback.format_exc())
+    finally:
+        save_state()
+
+
+def find_track(tid):
+    for x in STATE["tracks"] + STATE["libre"]:
+        if x["id"] == tid:
+            return x
+    return None
+
+
+def worker():
+    while True:
+        try:
+            job = JOBS.get(timeout=0.5)
+        except queue.Empty:
+            job = None
+        try:
+            if job is not None:
+                STATE["busy"] = True
+                kind = job[0]
+                if STATE["stop"]:
+                    pass
+                elif kind == "track":
+                    _, tid, auto = job
+                    t = find_track(tid)
+                    if t:
+                        if t.get("free"):
+                            try:
+                                do_search(t)
+                            except Exception as e:
+                                t["status"], t["error"] = "error", str(e)[:300]
+                        else:
+                            process(t, auto)
+                elif kind == "pick_group":
+                    _, tid, vkey = job
+                    t = find_track(tid)
+                    if t:
+                        t["tried_group"] = []
+                        queue_group(t, vkey)
+                elif kind == "pick":
+                    _, tid, ridx = job
+                    t = find_track(tid)
+                    if t:
+                        r = next((x for x in t["results"] if x["idx"] == ridx), None)
+                        if r:
+                            t["status"] = "en cola"
+                            PENDING.append((t, r, False))
+            # lanza descargas cuando hay suficientes o ya no quedan búsquedas pendientes
+            if STATE["stop"]:
+                PENDING.clear()
+            elif PENDING and (len(PENDING) >= CFG.get("descargas_simultaneas", 3) or JOBS.empty()
+                              or any(a is not True for _, _, a in PENDING)):
+                STATE["busy"] = True
+                run_batch()
+        finally:
+            if job is not None:
+                JOBS.task_done()
+            if JOBS.empty() and not PENDING and STATE["busy"]:
+                STATE["busy"] = False
+                STATE["current"] = ""
+                STATE["stop"] = False
+
+
+threading.Thread(target=worker, daemon=True).start()
+
+
+# ----------------------------------------------------------------- importar listas (Spotify, texto, CSV)
+
+def clean_import_title(title):
+    """'Like I Like It - Extended Mix' -> 'Like I Like It (Extended Mix)'; quita 'Remastered 2011' y similares."""
+    t = re.sub(r"\s*[\[(]explicit[\])]", "", title.strip(), flags=re.I)
+    t = re.sub(r"\s*[-–]\s*(\d{4}\s+)?remaster(ed)?(\s+\d{4})?(\s+version)?\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s*\((\d{4}\s+)?remaster(ed)?[^)]*\)", "", t, flags=re.I)
+    m = re.match(r"^(.*?)\s+[-–]\s+(.*(mix|remix|edit|rework|version|dub|vip|bootleg|flip|live|acoustic|radio).*)$", t, re.I)
+    if m:
+        t = "%s (%s)" % (m.group(1).strip(), m.group(2).strip())
+    return t
+
+
+def write_list_csv(nombre, rows):
+    """rows: lista de dicts con year, artist, title, genre. Devuelve el nombre del archivo creado."""
+    base = safe_filename(nombre) or "lista"
+    fname = base + ".csv"
+    n = 2
+    while os.path.exists(os.path.join(LISTS_DIR, fname)):
+        fname = "%s (%d).csv" % (base, n)
+        n += 1
+    with open(os.path.join(LISTS_DIR, fname), "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["Year", "Artist", "Title", "Genre"])
+        for r in rows:
+            w.writerow([r.get("year", ""), r.get("artist", ""), r.get("title", ""), r.get("genre", "")])
+    return fname
+
+
+def http_json(url, data=None, headers=None):
+    req = urllib.request.Request(url, data=data, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def spotify_import(url, nombre=""):
+    cid, sec = CFG.get("spotify_id", "").strip(), CFG.get("spotify_secret", "").strip()
+    if not cid or not sec:
+        raise ValueError("Falta configurar la clave de Spotify (botón ⚙ Spotify).")
+    m = re.search(r"(playlist|album)[/:]([A-Za-z0-9]+)", url)
+    if not m:
+        raise ValueError("No reconozco el enlace. Usa un enlace de playlist o álbum de open.spotify.com")
+    kind, sid = m.group(1), m.group(2)
+    auth = base64.b64encode(("%s:%s" % (cid, sec)).encode()).decode()
+    try:
+        tok = http_json("https://accounts.spotify.com/api/token", data=b"grant_type=client_credentials",
+                        headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded"})["access_token"]
+    except urllib.error.HTTPError as e:
+        raise ValueError("Spotify rechazó la clave (%s). Revisa Client ID y Client Secret." % e.code)
+    H = {"Authorization": "Bearer " + tok}
+    rows = []
+    try:
+        if kind == "playlist":
+            info = http_json("https://api.spotify.com/v1/playlists/%s?fields=name" % sid, headers=H)
+            title = info.get("name") or "Spotify"
+            nxt = "https://api.spotify.com/v1/playlists/%s/tracks?limit=100&fields=next,items(track(name,artists(name),album(release_date)))" % sid
+            while nxt:
+                page = http_json(nxt, headers=H)
+                for it in page.get("items", []):
+                    tr = it.get("track") or {}
+                    if not tr.get("name"):
+                        continue
+                    rows.append({"artist": ", ".join(a["name"] for a in tr.get("artists", []) if a.get("name")),
+                                 "title": clean_import_title(tr["name"]),
+                                 "year": ((tr.get("album") or {}).get("release_date") or "")[:4]})
+                nxt = page.get("next")
+        else:
+            info = http_json("https://api.spotify.com/v1/albums/%s" % sid, headers=H)
+            title = "%s - %s" % (", ".join(a["name"] for a in info.get("artists", [])), info.get("name"))
+            year = (info.get("release_date") or "")[:4]
+            nxt = "https://api.spotify.com/v1/albums/%s/tracks?limit=50" % sid
+            while nxt:
+                page = http_json(nxt, headers=H)
+                for tr in page.get("items", []):
+                    rows.append({"artist": ", ".join(a["name"] for a in tr.get("artists", [])),
+                                 "title": clean_import_title(tr["name"]), "year": year})
+                nxt = page.get("next")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise ValueError("Spotify no deja leer esa lista (404). Las listas creadas por Spotify (Top 50, Descubrimiento semanal...) "
+                             "no se pueden leer con la API; copia la lista a una playlist tuya y usa ese enlace.")
+        raise ValueError("Error de Spotify %s" % e.code)
+    if not rows:
+        raise ValueError("La lista está vacía o es privada.")
+    return write_list_csv(nombre or title, rows), len(rows)
+
+
+def text_import(texto, nombre):
+    """Acepta CSV (Exportify, TuneMyMusic, Soundiiz...) o líneas 'Artista - Título' / 'Título<TAB>Artista'."""
+    texto = texto.replace("\r\n", "\n").strip()
+    rows = []
+    first = texto.split("\n", 1)[0].lower()
+    if any(k in first for k in ("artist", "artista")) and any(k in first for k in ("title", "track", "título", "titulo", "tema", "name", "canción", "cancion")):
+        delim = ";" if first.count(";") > first.count(",") else ("\t" if "\t" in first else ",")
+        import io
+        rd = csv.DictReader(io.StringIO(texto), delimiter=delim)
+        cols = {c.lower().strip(): c for c in (rd.fieldnames or [])}
+        def col(*cands):
+            for c in cols:
+                if any(c == x or c.startswith(x) for x in cands):
+                    return cols[c]
+        ca = col("artist name", "artist", "artista", "artists")
+        ct = col("track name", "title", "título", "titulo", "tema", "song", "canción", "cancion", "name", "track")
+        cy = col("release date", "album release date", "year", "año")
+        for r in rd:
+            a = (r.get(ca) or "").replace(";", ",").strip()
+            t = (r.get(ct) or "").strip()
+            if t:
+                rows.append({"artist": a, "title": clean_import_title(t), "year": (r.get(cy) or "")[:4] if cy else ""})
+    else:
+        for ln in texto.split("\n"):
+            ln = re.sub(r"^\s*\d+[.)\-\s]+", "", ln).strip()   # quita numeración "1. " "01 - "
+            if not ln:
+                continue
+            if "\t" in ln:
+                p = [x.strip() for x in ln.split("\t") if x.strip()]
+                if len(p) >= 2:
+                    rows.append({"title": clean_import_title(p[0]), "artist": p[1]})
+                continue
+            m = re.match(r"^(.+?)\s+[-–—]\s+(.+)$", ln)
+            if m:
+                rows.append({"artist": m.group(1).strip(), "title": clean_import_title(m.group(2).strip())})
+            else:
+                rows.append({"artist": "", "title": ln})
+    if not rows:
+        raise ValueError("No he encontrado temas en el texto.")
+    return write_list_csv(nombre or ("Lista importada " + time.strftime("%Y-%m-%d %H%M")), rows), len(rows)
+
+
+# ----------------------------------------------------------------- análisis de BPM / tono y etiquetas
+
+ANALYSIS_Q = queue.Queue()
+ANALYSIS = {"ok": None, "error": "", "current": ""}
+KS_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+KS_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+NOTES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+CAMELOT_MAJ = {"C": "8B", "G": "9B", "D": "10B", "A": "11B", "E": "12B", "B": "1B", "F#": "2B", "C#": "3B",
+               "Ab": "4B", "Eb": "5B", "Bb": "6B", "F": "7B"}
+CAMELOT_MIN = {"A": "8A", "E": "9A", "B": "10A", "F#": "11A", "C#": "12A", "Ab": "1A", "Eb": "2A", "Bb": "3A",
+               "F": "4A", "C": "5A", "G": "6A", "D": "7A"}
+
+
+def analysis_libs():
+    if ANALYSIS["ok"] is None:
+        try:
+            import numpy, librosa, mutagen  # noqa
+            ANALYSIS["ok"] = True
+        except Exception as e:
+            ANALYSIS["ok"] = False
+            ANALYSIS["error"] = "Falta instalar librosa/mutagen (se instalan solos al abrir con iniciar_app.bat): %s" % e
+    return ANALYSIS["ok"]
+
+
+def track_path(t):
+    path = t.get("final_path")
+    if path and os.path.exists(path):
+        return path
+    if t.get("final"):
+        cand = os.path.join(out_dir(t), t["final"])
+        if os.path.exists(cand):
+            return cand
+        for root, _, fs in os.walk(CFG["carpeta_descargas"]):
+            if t["final"] in fs:
+                return os.path.join(root, t["final"])
+    return None
+
+
+def analyze_audio(path):
+    """BPM (pulso) y tonalidad (Krumhansl) a partir de ~90 s del centro del tema."""
+    import numpy as np, librosa
+    try:
+        dur = librosa.get_duration(path=path)
+    except Exception:
+        dur = 0
+    offset = max(0.0, dur / 2 - 45) if dur > 120 else 0.0
+    y, sr = librosa.load(path, sr=22050, mono=True, offset=offset, duration=90)
+    if y.size < sr * 5:
+        raise ValueError("audio demasiado corto")
+    # --- BPM
+    onset = librosa.onset.onset_strength(y=y, sr=sr)
+    tempo = librosa.feature.tempo(onset_envelope=onset, sr=sr, aggregate=None)
+    bpm = float(np.median(tempo)) if np.size(tempo) else 0.0
+    try:   # afina con la regresión de los tiempos de cada pulso (más preciso que la rejilla de tempo)
+        _, beats = librosa.beat.beat_track(onset_envelope=onset, sr=sr, start_bpm=bpm or 120, units="time")
+        if len(beats) > 16:
+            slope = np.polyfit(np.arange(len(beats)), beats, 1)[0]
+            fine = 60.0 / slope if slope > 0 else 0
+            if fine and abs(fine - bpm) / bpm < 0.06:
+                bpm = fine
+    except Exception:
+        pass
+    lo, hi = CFG.get("bpm_min", 85), CFG.get("bpm_max", 175)
+    while bpm and bpm < lo:
+        bpm *= 2
+    while bpm and bpm > hi:
+        bpm /= 2
+    # --- tono
+    y_h = librosa.effects.harmonic(y)
+    chroma = librosa.feature.chroma_cqt(y=y_h, sr=sr).mean(axis=1)
+    best = None
+    for i in range(12):
+        rot = np.roll(chroma, -i)
+        for mode, prof in (("maj", KS_MAJOR), ("min", KS_MINOR)):
+            c = float(np.corrcoef(rot, prof)[0, 1])
+            if best is None or c > best[0]:
+                best = (c, NOTES[i], mode)
+    _, note, mode = best
+    musical = note + ("m" if mode == "min" else "")
+    camelot = (CAMELOT_MIN if mode == "min" else CAMELOT_MAJ).get(note, "")
+    return {"bpm": round(float(bpm), 1), "key": musical, "camelot": camelot, "duration": int(round(dur))}
+
+
+def file_bitrate(path):
+    try:
+        import mutagen
+        f = mutagen.File(path)
+        br = getattr(f.info, "bitrate", 0) or 0
+        if not br and hasattr(f.info, "bits_per_sample") and hasattr(f.info, "sample_rate"):
+            br = f.info.bits_per_sample * f.info.sample_rate * getattr(f.info, "channels", 2)
+        return int(round(br / 1000)) if br else None
+    except Exception:
+        return None
+
+
+def write_tags(path, bpm=None, key=None, rating=None, comment=None):
+    """Escribe BPM, tono, valoración (estrellas) y comentario en las etiquetas del archivo."""
+    import mutagen
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".mp3":
+        from mutagen.id3 import ID3, TBPM, TKEY, POPM, COMM, ID3NoHeaderError
+        try:
+            tags = ID3(path)
+        except ID3NoHeaderError:
+            tags = ID3()
+        if bpm:
+            tags.setall("TBPM", [TBPM(encoding=3, text=str(int(round(bpm))))])
+        if key:
+            tags.setall("TKEY", [TKEY(encoding=3, text=key)])
+        if rating is not None:
+            wmp = {0: 0, 1: 1, 2: 64, 3: 128, 4: 196, 5: 255}[int(rating)]
+            tags.delall("POPM")
+            if rating:
+                tags.add(POPM(email="Windows Media Player 9 Series", rating=wmp, count=0))
+        if comment:
+            tags.setall("COMM", [COMM(encoding=3, lang="spa", desc="", text=comment)])
+        tags.save(path, v2_version=3)
+    elif ext in (".flac", ".ogg", ".opus"):
+        f = mutagen.File(path)
+        if f.tags is None:
+            f.add_tags()
+        if bpm:
+            f["BPM"] = str(int(round(bpm)))
+        if key:
+            f["INITIALKEY"] = key
+        if rating is not None:
+            f["RATING"] = str(int(rating) * 20)
+        if comment:
+            f["COMMENT"] = comment
+        f.save()
+    elif ext in (".m4a", ".mp4", ".aac"):
+        from mutagen.mp4 import MP4
+        f = MP4(path)
+        if bpm:
+            f["tmpo"] = [int(round(bpm))]
+        if key:
+            f["----:com.apple.iTunes:initialkey"] = [key.encode("utf-8")]
+        if rating is not None:
+            f["----:com.apple.iTunes:RATING"] = [str(int(rating) * 20).encode()]
+        if comment:
+            f["\xa9cmt"] = [comment]
+        f.save()
+    elif ext in (".wav", ".aiff", ".aif"):
+        f = mutagen.File(path)
+        if f is None:
+            return
+        if f.tags is None:
+            f.add_tags()
+        from mutagen.id3 import TBPM, TKEY, POPM, COMM
+        if bpm:
+            f.tags.setall("TBPM", [TBPM(encoding=3, text=str(int(round(bpm))))])
+        if key:
+            f.tags.setall("TKEY", [TKEY(encoding=3, text=key)])
+        if rating is not None:
+            f.tags.delall("POPM")
+            if rating:
+                f.tags.add(POPM(email="Windows Media Player 9 Series", rating={1: 1, 2: 64, 3: 128, 4: 196, 5: 255}[int(rating)], count=0))
+        if comment:
+            f.tags.setall("COMM", [COMM(encoding=3, lang="spa", desc="", text=comment)])
+        f.save()
+
+
+def analysis_worker():
+    while True:
+        tid = ANALYSIS_Q.get()
+        try:
+            t = find_track(tid)
+            if not t or not CFG.get("analizar_bpm_tono", True) or not analysis_libs():
+                continue
+            path = track_path(t)
+            if not path:
+                continue
+            ANALYSIS["current"] = t.get("final", "")
+            t["analisis"] = "analizando"
+            try:
+                res = analyze_audio(path)
+                br = file_bitrate(path)
+                keytxt = res["camelot"] if CFG.get("formato_tono", "camelot") == "camelot" and res["camelot"] else res["key"]
+                comment = " · ".join(x for x in ["%s BPM" % int(round(res["bpm"])) if res["bpm"] else "",
+                                                 "%s (%s)" % (res["camelot"], res["key"]), "%s kbps" % br if br else ""] if x)
+                write_tags(path, bpm=res["bpm"], key=keytxt, comment=comment)
+                t.update({"bpm": res["bpm"], "key": res["key"], "camelot": res["camelot"], "kbps": br, "analisis": "ok"})
+            except Exception as e:
+                t["analisis"] = "error"
+                t["analisis_error"] = str(e)[:200]
+                log_write("analisis", traceback.format_exc())
+            save_state()
+        finally:
+            ANALYSIS["current"] = ""
+            ANALYSIS_Q.task_done()
+
+
+threading.Thread(target=analysis_worker, daemon=True).start()
+
+
+# ----------------------------------------------------------------- IA: Claude Code + skill souldj-listas
+
+SKILL_NAME = "souldj-listas"
+SKILL_BUNDLED = os.path.join(BASE_DIR, "skill", SKILL_NAME)
+SKILL_INSTALLED = os.path.join(os.path.expanduser("~"), ".claude", "skills", SKILL_NAME)
+IA_JOBS = {}   # fichero de petición -> {"estado", "salida", "inicio", "fin", "coste"}
+
+
+def find_claude():
+    p = shutil.which("claude")
+    if p:
+        return p
+    home = os.path.expanduser("~")
+    for c in (os.path.join(home, ".local", "bin", "claude.exe"), os.path.join(home, ".local", "bin", "claude"),
+              os.path.join(os.environ.get("APPDATA", ""), "npm", "claude.cmd")):
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def ia_estado():
+    exe = find_claude()
+    ver = None
+    if exe:
+        try:
+            out = subprocess.run([exe, "--version"], capture_output=True, timeout=30,
+                                 creationflags=0x08000000 if os.name == "nt" else 0)
+            ver = decode(out.stdout).strip().splitlines()[0][:60] if out.stdout else None
+        except Exception as e:
+            ver = None
+    home = os.path.expanduser("~")
+    logged = os.path.exists(os.path.join(home, ".claude", ".credentials.json")) or bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return {"claude": bool(exe), "ruta": exe, "version": ver,
+            "skill": os.path.exists(os.path.join(SKILL_INSTALLED, "SKILL.md")),
+            "skill_incluida": os.path.exists(os.path.join(SKILL_BUNDLED, "SKILL.md")),
+            "sesion": logged, "ruta_skill": SKILL_INSTALLED}
+
+
+def ia_instalar_skill():
+    if not os.path.exists(os.path.join(SKILL_BUNDLED, "SKILL.md")):
+        raise ValueError("No encuentro la skill en %s (reinstala SoulDJ)." % SKILL_BUNDLED)
+    os.makedirs(os.path.dirname(SKILL_INSTALLED), exist_ok=True)
+    if os.path.exists(SKILL_INSTALLED):
+        shutil.rmtree(SKILL_INSTALLED)
+    shutil.copytree(SKILL_BUNDLED, SKILL_INSTALLED)
+
+
+def ia_generar(fichero):
+    """Lanza Claude Code en segundo plano para que procese una petición con la skill."""
+    exe = find_claude()
+    job = {"estado": "generando", "salida": "", "inicio": time.time(), "fin": None, "coste": None}
+    IA_JOBS[fichero] = job
+    rel = "peticiones/" + fichero
+    prompt = ("/%s %s\n\nProcesa esta petición de SoulDJ y escribe la lista CSV en la carpeta listas. "
+              "Trabaja sin hacer preguntas: si algo no está claro, toma la opción más razonable y dilo en el resumen." % (SKILL_NAME, rel))
+    cmd = [exe, "-p", prompt, "--output-format", "json", "--permission-mode", "acceptEdits",
+           "--allowedTools", "WebSearch,WebFetch,Read,Write,Edit,Glob,Grep"]
+    def run():
+        try:
+            p = subprocess.run(cmd, cwd=BASE_DIR, capture_output=True, timeout=3600, stdin=subprocess.DEVNULL,
+                               creationflags=0x08000000 if os.name == "nt" else 0)
+            out = decode(p.stdout or b"") + ("\n" + decode(p.stderr) if p.stderr else "")
+            log_write("claude %s" % fichero, "CMD: %s\nRC: %s\n\n%s" % (" ".join(cmd[:2]), p.returncode, out))
+            result = out
+            try:
+                d = json.loads(decode(p.stdout or b"{}"))
+                result = d.get("result") or out
+                job["coste"] = d.get("total_cost_usd")
+                if d.get("is_error"):
+                    p.returncode = p.returncode or 1
+            except Exception:
+                pass
+            job["salida"] = result[-4000:]
+            job["estado"] = "hecha" if p.returncode == 0 else "error"
+        except subprocess.TimeoutExpired:
+            job["estado"], job["salida"] = "error", "Claude tardó más de una hora; se ha cancelado."
+        except Exception as e:
+            job["estado"], job["salida"] = "error", str(e)
+        job["fin"] = time.time()
+    threading.Thread(target=run, daemon=True).start()
+
+
+# ----------------------------------------------------------------- cuenta de Soulseek (sockseek.conf)
+
+def conf_path():
+    return os.path.join(os.path.dirname(CFG["sockseek"]), "sockseek.conf")
+
+
+def cuenta_leer():
+    user = ""
+    has_pass = False
+    try:
+        with open(conf_path(), encoding="utf-8-sig") as f:
+            for ln in f:
+                m = re.match(r"\s*(username|password)\s*=\s*(.*)$", ln)
+                if m and m.group(1) == "username":
+                    user = m.group(2).strip()
+                elif m and m.group(1) == "password":
+                    has_pass = bool(m.group(2).strip())
+    except FileNotFoundError:
+        pass
+    return {"configurada": bool(user and has_pass), "usuario": user, "archivo": conf_path()}
+
+
+def cuenta_guardar(user, password):
+    user, password = user.strip(), password.strip()
+    if not re.match(r"^[^\s=]{3,30}$", user):
+        raise ValueError("Usuario no válido: de 3 a 30 caracteres, sin espacios.")
+    if len(password) < 4 or "\n" in password:
+        raise ValueError("Contraseña demasiado corta (mínimo 4 caracteres).")
+    lines = []
+    if os.path.exists(conf_path()):
+        with open(conf_path(), encoding="utf-8-sig") as f:
+            lines = [ln.rstrip("\r\n") for ln in f if not re.match(r"\s*(username|password)\s*=", ln)]
+    with open(conf_path(), "w", encoding="utf-8") as f:
+        f.write("username = %s\npassword = %s\n" % (user, password))
+        for ln in lines:
+            f.write(ln + "\n")
+
+
+def cuenta_probar():
+    rc, out = run_sockseek(["title=test", "-s", "--print", "json", "--search-timeout", "1500"], "prueba cuenta", timeout=90)
+    low = out.lower()
+    if "login failed" in low or "invalid password" in low or ("rejected" in low and "login" in low):
+        line = next((l for l in out.splitlines() if "login" in l.lower()), out.strip().splitlines()[-1] if out.strip() else "")
+        return False, line[:200]
+    return True, "Conectado a Soulseek correctamente."
+
+# ----------------------------------------------------------------- servidor web
+
+def validar_peticion(b):
+    errs = []
+    year_now = int(time.strftime("%Y"))
+    estilo = str(b.get("estilo") or "").strip()
+    if len(estilo) < 2:
+        errs.append("Escribe el estilo de música.")
+    try:
+        desde, hasta, por = int(b.get("desde")), int(b.get("hasta")), int(b.get("por_ano"))
+    except Exception:
+        return errs + ["Años y resultados por año deben ser números."]
+    if not 1950 <= desde <= year_now:
+        errs.append("El año inicial debe estar entre 1950 y %d." % year_now)
+    if not 1950 <= hasta <= year_now:
+        errs.append("El año final debe estar entre 1950 y %d." % year_now)
+    if desde > hasta:
+        errs.append("El año inicial no puede ser posterior al final.")
+    if not 1 <= por <= 100:
+        errs.append("Resultados por año: entre 1 y 100.")
+    if not errs and (hasta - desde + 1) * por > 1000:
+        errs.append("Son demasiados temas (%d); máximo 1000 por petición." % ((hasta - desde + 1) * por))
+    return errs
+
+
+def json_response(h, obj, code=200):
+    data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    h.send_response(code)
+    h.send_header("Content-Type", "application/json; charset=utf-8")
+    h.send_header("Content-Length", str(len(data)))
+    h.end_headers()
+    h.wfile.write(data)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def send_audio(self, tid):
+        t = find_track(tid)
+        path = None
+        if t:
+            path = t.get("final_path")
+            if not path or not os.path.exists(path):
+                cand = os.path.join(out_dir(t), t.get("final") or "")
+                path = cand if t.get("final") and os.path.exists(cand) else None
+            if not path:   # por si se movió: busca en toda la carpeta de descargas
+                for root, _, fs in os.walk(CFG["carpeta_descargas"]):
+                    if t.get("final") in fs:
+                        path = os.path.join(root, t["final"])
+                        break
+        if not path or not os.path.isfile(path):
+            return self.send_error(404)
+        ctype = {".mp3": "audio/mpeg", ".flac": "audio/flac", ".wav": "audio/wav", ".m4a": "audio/mp4",
+                 ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aiff": "audio/aiff", ".aif": "audio/aiff"}.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
+        size = os.path.getsize(path)
+        start, end = 0, size - 1
+        rng = self.headers.get("Range")
+        if rng and rng.startswith("bytes="):
+            a, _, b = rng[6:].split(",")[0].partition("-")
+            if a.strip():
+                start = int(a)
+                if b.strip():
+                    end = min(int(b), size - 1)
+            elif b.strip():
+                start = max(0, size - int(b))
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                f.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    chunk = f.read(min(65536, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+            pass
+
+    def do_GET(self):
+        p = urlparse(self.path).path
+        m = re.match(r"^/audio/(\d+)$", p)
+        if m:
+            return self.send_audio(int(m.group(1)))
+        if p == "/":
+            with open(os.path.join(APP_DIR, "index.html"), "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif p == "/api/listas":
+            files = sorted(f for f in os.listdir(LISTS_DIR) if f.lower().endswith(".csv"))
+            json_response(self, {"listas": files, "carpeta": LISTS_DIR})
+        elif p == "/api/peticiones":
+            out = []
+            for f in sorted(os.listdir(REQ_DIR), reverse=True):
+                if f.endswith(".json"):
+                    try:
+                        with open(os.path.join(REQ_DIR, f), encoding="utf-8") as fh:
+                            d = json.load(fh)
+                        d["hecha"] = os.path.exists(os.path.join(LISTS_DIR, d.get("archivo_lista", "")))
+                        d["fichero"] = f
+                        j = IA_JOBS.get(f)
+                        if j:
+                            d["ia"] = {k: j[k] for k in ("estado", "salida", "coste")}
+                            d["ia"]["segundos"] = int((j["fin"] or time.time()) - j["inicio"])
+                        out.append(d)
+                    except Exception:
+                        pass
+            json_response(self, {"peticiones": out})
+        elif p == "/api/cuenta":
+            json_response(self, cuenta_leer())
+        elif p == "/api/ia_estado":
+            json_response(self, ia_estado())
+        elif p == "/api/estado":
+            with LOCK:
+                json_response(self, {"lista": STATE["lista"], "tracks": STATE["tracks"], "libre": STATE["libre"], "busy": STATE["busy"],
+                                     "config": {"carpeta_descargas": CFG["carpeta_descargas"], "subcarpetas_por_ano": CFG.get("subcarpetas_por_ano", False),
+                                                "carpeta_por_lista": CFG.get("carpeta_por_lista", False),
+                                                "bitrate_minimo": CFG["bitrate_minimo"],
+                                                "descargas_simultaneas": CFG.get("descargas_simultaneas", 3),
+                                                "spotify_id": CFG.get("spotify_id", ""),
+                                                "spotify_ok": bool(CFG.get("spotify_id") and CFG.get("spotify_secret"))},
+                                     "current": STATE["current"], "pendientes": JOBS.qsize() + len(PENDING),
+                                     "analisis": {"cola": ANALYSIS_Q.qsize(), "actual": ANALYSIS["current"], "ok": ANALYSIS["ok"], "error": ANALYSIS["error"]},
+                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": STATE.get("speed", 0),
+                                     "destino": CFG["carpeta_descargas"], "msg": STATE["msg"]})
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        p = urlparse(self.path).path
+        b = self.body()
+        if p == "/api/cargar":
+            if STATE["busy"]:
+                return json_response(self, {"error": "Espera a que termine o pulsa Parar"}, 409)
+            load_list(b["lista"])
+            json_response(self, {"ok": True})
+        elif p == "/api/ejecutar":
+            auto = b.get("modo") == "auto"
+            ids = b.get("ids")
+            STATE["stop"] = False
+            for t in STATE["tracks"]:
+                if ids is not None and t["id"] not in ids:
+                    continue
+                if auto and t.get("final"):
+                    continue
+                if not auto and t["results"]:
+                    continue
+                t["status"] = "en cola" if t["status"] in ("pendiente", "error", "no encontrado") else t["status"]
+                t.pop("interrumpido", None)
+                JOBS.put(("track", t["id"], auto))
+            json_response(self, {"ok": True})
+        elif p == "/api/continuar":
+            STATE["stop"] = False
+            n = 0
+            for t in STATE["tracks"]:
+                if t.pop("interrumpido", None) and not t.get("final"):
+                    t["status"] = "en cola"
+                    JOBS.put(("track", t["id"], True))
+                    n += 1
+            json_response(self, {"ok": True, "n": n})
+        elif p == "/api/descartar_continuar":
+            for t in STATE["tracks"]:
+                t.pop("interrumpido", None)
+            save_state()
+            json_response(self, {"ok": True})
+        elif p == "/api/reintentar_fallidas":
+            STATE["stop"] = False
+            BAD_USERS.clear()
+            n = 0
+            for t in STATE["tracks"]:
+                if t["status"] in ("error", "no encontrado", "solo versiones") and not t.get("final"):
+                    t["status"], t["error"] = "en cola", ""
+                    JOBS.put(("track", t["id"], True))
+                    n += 1
+            json_response(self, {"ok": True, "n": n})
+        elif p == "/api/ver_lista":
+            try:
+                path = os.path.join(LISTS_DIR, os.path.basename(b.get("archivo", "")))
+                tr = read_list(path)
+                json_response(self, {"ok": True, "archivo": os.path.basename(path),
+                                     "filas": [{"year": t["year"], "artist": t["artist"], "title": t["title"], "genre": t["genre"],
+                                                "s_artist": t["s_artist"], "s_title": t["s_title"]} for t in tr]})
+            except Exception as e:
+                json_response(self, {"error": str(e)})
+        elif p == "/api/valorar":
+            t = find_track(b.get("id"))
+            if not t:
+                return json_response(self, {"error": "no existe"})
+            stars = max(0, min(5, int(b.get("estrellas", 0))))
+            t["rating"] = stars
+            err = None
+            path = track_path(t)
+            if path and analysis_libs():
+                try:
+                    write_tags(path, rating=stars)
+                except Exception as e:
+                    err = str(e)
+            save_state()
+            json_response(self, {"ok": True, "error": err})
+        elif p == "/api/analizar":
+            n = 0
+            for t in STATE["tracks"] + STATE["libre"]:
+                if t.get("final") and (b.get("todos") or t.get("analisis") not in ("ok",)):
+                    t["analisis"] = "pendiente"
+                    ANALYSIS_Q.put(t["id"])
+                    n += 1
+            json_response(self, {"ok": True, "n": n, "libs": analysis_libs(), "error": ANALYSIS["error"]})
+        elif p == "/api/importar_spotify":
+            try:
+                fname, n = spotify_import(b.get("url", ""), b.get("nombre", ""))
+                json_response(self, {"ok": True, "archivo": fname, "n": n})
+            except Exception as e:
+                json_response(self, {"error": str(e)})
+        elif p == "/api/importar_texto":
+            try:
+                fname, n = text_import(b.get("texto", ""), b.get("nombre", ""))
+                json_response(self, {"ok": True, "archivo": fname, "n": n})
+            except Exception as e:
+                json_response(self, {"error": str(e)})
+        elif p == "/api/cuenta":
+            try:
+                cuenta_guardar(b.get("usuario", ""), b.get("password", ""))
+                json_response(self, {"ok": True, "cuenta": cuenta_leer()})
+            except Exception as e:
+                json_response(self, {"error": str(e)})
+        elif p == "/api/cuenta_probar":
+            if STATE["busy"]:
+                return json_response(self, {"error": "Espera a que terminen las descargas para probar la conexión."})
+            try:
+                ok, msg = cuenta_probar()
+                json_response(self, {"ok": ok, "msg": msg})
+            except Exception as e:
+                json_response(self, {"ok": False, "msg": str(e)})
+        elif p == "/api/ia_instalar_skill":
+            try:
+                ia_instalar_skill()
+                json_response(self, {"ok": True, "estado": ia_estado()})
+            except Exception as e:
+                json_response(self, {"error": str(e)})
+        elif p == "/api/ia_generar":
+            f = os.path.basename(b.get("fichero", ""))
+            st = ia_estado()
+            if not st["claude"]:
+                return json_response(self, {"error": "No encuentro Claude Code en este PC."})
+            if not st["skill"]:
+                return json_response(self, {"error": "Falta instalar la skill souldj-listas."})
+            if not os.path.isfile(os.path.join(REQ_DIR, f)):
+                return json_response(self, {"error": "No existe la petición."})
+            if IA_JOBS.get(f, {}).get("estado") == "generando":
+                return json_response(self, {"error": "Ya se está generando."})
+            ia_generar(f)
+            json_response(self, {"ok": True})
+        elif p == "/api/borrar_peticion":
+            f = os.path.basename(b.get("fichero", ""))
+            path = os.path.join(REQ_DIR, f)
+            if f.endswith(".json") and os.path.isfile(path):
+                os.remove(path)
+            json_response(self, {"ok": True})
+        elif p == "/api/peticion":
+            errs = validar_peticion(b)
+            if errs:
+                return json_response(self, {"error": " ".join(errs)})
+            b["estilo"] = b["estilo"].strip()
+            b["ejemplos"] = [e.strip() for e in (b.get("ejemplos") or []) if str(e).strip()][:3]
+            ts = time.strftime("%Y%m%d-%H%M%S")
+            nombre = safe_filename(b.get("nombre") or ("%s %s-%s" % (b.get("estilo", "lista"), b.get("desde", ""), b.get("hasta", ""))))
+            d = {"creada": time.strftime("%Y-%m-%d %H:%M"), "estilo": b.get("estilo", ""), "desde": b.get("desde"),
+                 "hasta": b.get("hasta"), "por_ano": b.get("por_ano"), "ejemplos": b.get("ejemplos", []),
+                 "notas": b.get("notas", ""), "archivo_lista": nombre + ".csv",
+                 "instrucciones": "Procesar con la skill souldj-listas: crear listas/%s.csv (Year,Artist,Title,Genre)." % nombre}
+            with open(os.path.join(REQ_DIR, "peticion_%s.json" % ts), "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, indent=2)
+            json_response(self, {"ok": True, "archivo": d["archivo_lista"]})
+        elif p == "/api/buscar_libre":
+            q = (b.get("texto") or "").strip()
+            if not q:
+                return json_response(self, {"error": "Escribe algo"}, 400)
+            FREE_ID[0] += 1
+            t = {"id": FREE_ID[0], "free": True, "artist": "", "title": q, "year": "", "genre": "", "s_artist": "", "s_title": q,
+                 "status": "en cola", "results": [], "final": "", "final_cat": "", "error": ""}
+            STATE["libre"].insert(0, t)
+            STATE["stop"] = False
+            JOBS.put(("track", t["id"], False))
+            json_response(self, {"ok": True, "id": t["id"]})
+        elif p == "/api/config":
+            if "carpeta_descargas" in b and b["carpeta_descargas"]:
+                CFG["carpeta_descargas"] = b["carpeta_descargas"]
+            if "subcarpetas_por_ano" in b:
+                CFG["subcarpetas_por_ano"] = bool(b["subcarpetas_por_ano"])
+            if "carpeta_por_lista" in b:
+                CFG["carpeta_por_lista"] = bool(b["carpeta_por_lista"])
+            if b.get("spotify_id") is not None:
+                CFG["spotify_id"] = b["spotify_id"].strip()
+            if b.get("spotify_secret"):
+                CFG["spotify_secret"] = b["spotify_secret"].strip()
+            if "descargas_simultaneas" in b:
+                try:
+                    CFG["descargas_simultaneas"] = max(1, min(10, int(b["descargas_simultaneas"])))
+                except Exception:
+                    pass
+            if "bitrate_minimo" in b:
+                try:
+                    CFG["bitrate_minimo"] = int(b["bitrate_minimo"])
+                except Exception:
+                    pass
+            save_config()
+            json_response(self, {"ok": True})
+        elif p == "/api/examinar":
+            res = {"ruta": None}
+            def pick_dir():
+                try:
+                    import tkinter as tk
+                    from tkinter import filedialog
+                    root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
+                    res["ruta"] = filedialog.askdirectory(initialdir=CFG["carpeta_descargas"], title="Carpeta de descargas") or None
+                    root.destroy()
+                except Exception as e:
+                    res["error"] = str(e)
+            th = threading.Thread(target=pick_dir); th.start(); th.join(300)
+            if res.get("ruta"):
+                CFG["carpeta_descargas"] = os.path.normpath(res["ruta"])
+                save_config()
+            json_response(self, {"ok": True, "ruta": CFG["carpeta_descargas"], "error": res.get("error")})
+        elif p == "/api/limpiar_completados":
+            with LOCK:
+                n = 0
+                for t in STATE["tracks"]:
+                    if t["status"] == "descargado" and not t.get("oculto"):
+                        t["oculto"] = True
+                        n += 1
+                STATE["libre"] = [x for x in STATE["libre"] if x["status"] != "descargado"]
+            save_state()
+            json_response(self, {"ok": True, "n": n})
+        elif p == "/api/mostrar_ocultos":
+            with LOCK:
+                for t in STATE["tracks"]:
+                    t.pop("oculto", None)
+            save_state()
+            json_response(self, {"ok": True})
+        elif p == "/api/borrar_libre":
+            STATE["libre"] = [x for x in STATE["libre"] if x["status"] in ("buscando", "descargando", "en cola")]
+            json_response(self, {"ok": True})
+        elif p == "/api/elegir_grupo":
+            STATE["stop"] = False
+            t = find_track(b["id"])
+            ok = False
+            if t:
+                with LOCK:
+                    t["tried_group"] = []
+                    ok = queue_group(t, b["vkey"], front=True)   # pasa la primera en la cola de descargas
+                    STATE["busy"] = True
+            json_response(self, {"ok": ok})
+        elif p == "/api/elegir":
+            STATE["stop"] = False
+            t = find_track(b["id"])
+            r = next((x for x in t["results"] if x["idx"] == b["idx"]), None) if t else None
+            if r:
+                with LOCK:
+                    r["state"] = "en cola"
+                    t["status"] = "en cola"
+                    PENDING.insert(0, (t, r, False))
+                    STATE["busy"] = True
+            json_response(self, {"ok": bool(r)})
+        elif p == "/api/reintentar":
+            t = find_track(b["id"])
+            if t:
+                t["results"], t["status"], t["error"] = [], "en cola", ""
+                if b.get("artist"):
+                    t["s_artist"] = b["artist"]
+                if b.get("title"):
+                    t["s_title"] = b["title"]
+                JOBS.put(("track", t["id"], bool(b.get("auto", True))))
+            json_response(self, {"ok": True})
+        elif p == "/api/parar":
+            STATE["stop"] = True
+            while not JOBS.empty():
+                try:
+                    JOBS.get_nowait()
+                    JOBS.task_done()
+                except Exception:
+                    break
+            PENDING.clear()
+            for t in STATE["tracks"] + STATE["libre"]:
+                if t["status"] in ("en cola", "descargando"):
+                    t["status"] = "pendiente"
+                for r in t.get("results", []):
+                    r.pop("state", None)
+            pr = CURRENT_PROC["p"]
+            if pr:
+                try:
+                    pr.kill()
+                except Exception:
+                    pass
+            json_response(self, {"ok": True})
+        elif p == "/api/abrir":
+            path = {"descargas": CFG["carpeta_descargas"], "logs": LOG_DIR, "peticiones": REQ_DIR}.get(b.get("que"), LISTS_DIR)
+            os.makedirs(path, exist_ok=True)
+            if os.name == "nt":
+                os.startfile(path)
+            json_response(self, {"ok": True})
+        else:
+            self.send_error(404)
+
+
+def main():
+    if not os.path.exists(CFG["sockseek"]):
+        print("No encuentro sockseek.exe en", CFG["sockseek"], "- edita app\\config.json")
+    restore_session()
+    port = CFG["puerto_web"]
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    url = "http://127.0.0.1:%d/" % port
+    print("SoulDJ funcionando en", url, "(cierra esta ventana para salir)")
+    threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

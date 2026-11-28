@@ -1,0 +1,111 @@
+# Manual de uso
+
+Abre SoulDJ con el acceso directo o con `iniciar_app.bat`. Se abre una ventana negra, que tiene que quedarse abierta
+mientras uses la app, y el navegador en `http://127.0.0.1:8765`.
+
+## Primer arranque: cuenta de Soulseek
+
+Si no hay cuenta configurada, aparece la pantalla **🔑 Tu cuenta de Soulseek**:
+
+- Escribe tu usuario y tu contraseña, o pulsa **🎲 Generar usuario y contraseña** para crear una cuenta nueva solo
+  para SoulDJ. Soulseek crea la cuenta automáticamente la primera vez que alguien entra con un usuario que no existe.
+- **Probar conexión** comprueba que Soulseek acepta los datos.
+- **Guardar** los escribe en `sockseek.conf`.
+
+Puedes cambiarla cuando quieras con el botón **👤** de la cabecera.
+
+## 1 · Origen de la música
+
+### 🤖 IA · Lista de éxitos
+
+1. Rellena estilo, año inicial y año final (entre 1950 y el año actual; el inicial no puede ser posterior al final),
+   resultados por año (1–100, con un máximo de 1000 temas por petición), hasta 3 ejemplos y, si quieres, notas.
+   El formulario no deja continuar si algún dato no es coherente.
+2. **Crear petición** la guarda en `peticiones\`.
+3. Pulsa **⚡ Generar con Claude** en esa petición. Claude Code investiga las listas oficiales de cada año y crea
+   el CSV en `listas\`. Cuando termina, la petición pasa a **✔ lista creada** y aparece **Abrir en Descargas →**.
+
+El recuadro **Estado de la IA** comprueba si Claude Code está instalado, si hay sesión iniciada y si la skill está
+instalada, e incluye las instrucciones para configurarlo a mano. Más detalles en [IA.md](IA.md).
+
+### 🎧 Playlist (marcador del navegador)
+
+1. Arrastra el botón **📥 SoulDJ** a la barra de marcadores de Chrome. Si no ves la barra, pulsa `Ctrl+Mayús+B`.
+2. Abre una playlist o un álbum en la web de **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music,
+   SoundCloud, Tidal, Beatport o Billboard** (también las listas de fin de año de Billboard, que guardan el año de cada tema) y espera a que cargue.
+3. Pulsa el marcador. Baja solo por la página, cuenta los temas y abre SoulDJ con la lista ya rellenada en
+   **Pegar lista**, con el nombre de la playlist. Revisa y pulsa **Crear lista**.
+
+No necesita API ni cuenta premium, y sirve también con las listas que generan las plataformas (Top 50, radios…).
+Funciona mientras la página de cada servicio mantenga su estructura actual. Si un servicio cambia su web, el marcador
+puede dejar de encontrar temas en él hasta que se actualice.
+
+Dentro de "Método avanzado" sigue disponible la importación por API de Spotify, que necesita una clave de desarrollador.
+
+### 🔎 Búsqueda manual
+
+Escribe `Artista - Título` y pulsa Buscar. Verás las versiones encontradas y podrás descargar la que quieras. En este
+modo el archivo se guarda con su **nombre original**.
+
+### 📋 Pegar lista / CSV
+
+Pega una línea por tema (`Artista - Título`; se quitan solos los números tipo "1." o "02 -") o carga un CSV.
+Se reconocen las columnas habituales: `Artist`/`Artista`, `Title`/`Track Name`/`Título` y `Year`/`Release Date`.
+
+## 2 · Descargas
+
+### Panel superior
+
+- **Lista**: elige un CSV de `listas\` y pulsa **Cargar lista**. Todas las pistas pendientes quedan marcadas.
+- **Carpeta de descargas**: escríbela o elígela con **Examinar…**.
+- **Carpeta con nombre de la lista** y **Subcarpetas por año**: si marcas las dos, la estructura queda
+  `Descargas\<lista>\<año>\`. La línea "Se guardará en…" muestra la ruta real.
+- **Bitrate mín.**: 320 por defecto. Los formatos sin pérdida (FLAC, WAV, AIFF) se aceptan siempre.
+- **Simultáneas**: cuántas canciones bajan a la vez (1–5).
+
+### Reproductor
+
+A la derecha del panel: display con artista, título, versión, BPM, tono y formato; ⏮ ▶/❚❚ ⏭; barra de posición y
+volumen. El botón ▶ de cada tema descargado lo reproduce. Anterior y siguiente siguen el orden y los filtros de la
+tabla, y la barra espaciadora pausa.
+
+### Botones
+
+| Botón | Acción |
+| --- | --- |
+| ⬇ Descargar originales | Busca y descarga la mejor versión original de las pistas marcadas (de todas si no hay ninguna marcada). |
+| 🔎 Solo buscar versiones | Busca sin descargar, para revisar antes. |
+| ↻ Reintentar fallidas | Vuelve a intentar las que fallaron o no se encontraron. |
+| ■ Parar | Detiene la cola. |
+| 🧹 Limpiar completados | Oculta de la tabla lo ya descargado (no borra archivos). |
+| 🎚 Analizar BPM/tono | Analiza lo descargado que aún no tenga BPM y tono. |
+
+### Versión original y nombres
+
+- Preferencia automática: **Extended → Original → sin etiqueta → Radio Edit**. Si la lista pide un remix concreto,
+  se busca ese.
+- Original o sin etiqueta: se guarda como `Artista - Título.mp3`.
+- Cualquier otra versión lleva la versión al final: `Artista - Título (Ext Mix).mp3`, `(Mambo Remix)`, `(Radio Edit)`…
+
+### Versiones de cada tema
+
+El botón **▸ N versiones (M alt.)** despliega solo las versiones que de verdad son distintas. Para cada una se ve
+cuántas fuentes la comparten, el bitrate máximo y **Descargar**. Al pulsarlo, esa versión pasa **la primera de la
+cola**, la línea muestra *en cola* y luego *descargando* con su progreso, y si una fuente falla se prueba otra copia
+de la misma versión.
+
+### Columnas BPM · Tono · Valoración
+
+- Tras cada descarga se analiza el tema: BPM (rango 85–175), tono en Camelot y en notación musical, y kbps reales.
+  Todo se escribe en las etiquetas del archivo (TBPM, TKEY y un comentario).
+- Las **estrellas** se guardan en la app y en el archivo (POPM en MP3; RATING en FLAC/OGG; iTunes RATING en M4A).
+
+### Continuar donde lo dejaste
+
+Todo se guarda solo: configuración, lista cargada, resultados, búsquedas y vista. Si cierras a mitad de un trabajo,
+al volver aparece **▶ Continuar donde lo dejé**.
+
+## Informe
+
+Cada lista genera `informe_<lista>.csv` (separado por `;`) con el estado, el archivo final y la versión descargada
+de cada tema.

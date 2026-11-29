@@ -2077,7 +2077,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
         elif p == "/api/listas":
-            files = sorted(f for f in os.listdir(LISTS_DIR) if f.lower().endswith(".csv"))
+            import unicodedata
+            files = sorted((f for f in os.listdir(LISTS_DIR) if f.lower().endswith(".csv")),
+                           key=lambda f: unicodedata.normalize("NFKD", f).encode("ascii", "ignore").decode().casefold())
             json_response(self, {"listas": files, "carpeta": LISTS_DIR})
         elif p == "/api/peticiones":
             out = []

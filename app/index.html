@@ -456,6 +456,7 @@ document.querySelectorAll("#filters button").forEach(b=>b.onclick=()=>{filtro=b.
 
 async function cargarListas(){
   const l = await api("/api/listas"), cur = $("lista").value || S.lista;
+  l.listas.sort((a,b)=>a.localeCompare(b, "es", {sensitivity:"base", numeric:true}));
   $("lista").innerHTML = l.listas.map(x=>`<option>${esc(x)}</option>`).join("") || "<option value=''>(no hay CSV en la carpeta listas)</option>";
   if (cur) $("lista").value = cur;
   if ($("ruta_listas")) $("ruta_listas").textContent = l.carpeta ? "→ " + l.carpeta : "";
@@ -1094,7 +1095,7 @@ function estadoBtnDescargar(){
 }
 function render(){
   // años
-  const ls = S.listas||[], fl0 = $("flista").value, fl = ls.includes(fl0) ? fl0 : "";
+  const ls = [...(S.listas||[])].sort((a,b)=>a.localeCompare(b, "es", {sensitivity:"base", numeric:true})), fl0 = $("flista").value, fl = ls.includes(fl0) ? fl0 : "";
   $("flista").innerHTML = '<option value="">Todas las listas</option>' + ls.map(l=>`<option value="${esc(l)}" ${l===fl?"selected":""}>${esc(l.replace(/\.csv$/i,""))}</option>`).join("");
   $("flista").style.display = ls.length>1 ? "" : "none";
   $("btnquitar").style.display = (ls.length===1 || fl) ? "" : "none";

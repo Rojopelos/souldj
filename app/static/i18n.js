@@ -149,7 +149,9 @@
     "Subcarpetas por año": "Subfolders by year", "Bitrate mín.": "Min. bitrate", "Simultáneas": "Simultaneous",
     "— Sin reproducir —": "— Nothing playing —", "Pulsa ▶ en un tema descargado": "Click ▶ on a downloaded track",
     "⬇ Descargar originales": "⬇ Download originals", "🔎 Solo buscar versiones": "🔎 Only search versions", "↻ Reintentar fallidas": "↻ Retry failed",
-    "🧹 Limpiar completados": "🧹 Clear completed", "👁 Mostrar lista completa": "👁 Show full list",
+    "🧹 Limpiar completados": "🧹 Clear completed", "Descargando…": "Downloading…", "✔ Proceso terminado": "✔ All done",
+    "Se están descargando los temas; el botón vuelve a azul cuando haya temas nuevos": "Tracks are downloading; the button turns blue again when there are new tracks",
+    "No quedan temas por descargar": "Nothing left to download", "Busca y descarga la mejor versión original de los temas marcados (o de todos)": "Searches and downloads the best original version of the ticked tracks (or all of them)", "👁 Mostrar lista completa": "👁 Show full list",
     "Abrir música de tu equipo: elige un tema y se reproduce junto con el resto de su carpeta": "Open music from your computer: pick a track and it plays along with the rest of its folder",
     "Elige un tema en la ventana que se ha abierto…": "Pick a track in the window that just opened…",
     "📂 Reproducir carpeta": "📂 Play folder", "🎵 Reproducir archivo": "🎵 Play file",
@@ -195,6 +197,7 @@
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
     [/^Versión (.+)$/, "Version $1"],
+    [/^\((\d+) marcados\)$/, "($1 ticked)"],
     [/^✔ Petición creada: (.+)$/, "✔ Request created: $1"],
     [/^› Creando petición(\.*\s*)$/, "› Creating request$1"],
     [/^› Generando lista con Claude(\.*\s*)(\d+:\d{2})$/, "› Generating list with Claude$1$2"],

@@ -36,6 +36,11 @@
   .iaterm div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .iaterm .paso { color:#8b95a3; padding-left:14px; }
   .iaterm .e { color:var(--err); } .iaterm .w { color:var(--acc); }
+  button.warn-btn, button.warn-btn:disabled { background:var(--warn); border-color:var(--warn); color:#2b1d00; font-weight:600; opacity:1; cursor:default; }
+  button.warn-btn .spin { border-color:rgba(43,29,0,.25); border-top-color:#2b1d00; }
+  button.done-btn, button.done-btn:disabled { background:var(--ok); border-color:var(--ok); color:#06210f; font-weight:600; opacity:1; cursor:default; }
+  tr.track.nuevo td { animation:nuevo 2.4s ease-out; }
+  @keyframes nuevo { from { background:rgba(79,179,255,.28); } to { background:transparent; } }
   button.ok-btn { background:var(--ok); border-color:var(--ok); color:#06210f; font-weight:600; }
   button.ok-btn:disabled { background:#1f262f; border-color:var(--line); color:var(--muted); font-weight:400; cursor:not-allowed; }
   .pctrl .pbtn { flex-shrink:0; }
@@ -346,10 +351,10 @@
  <div class="toprow">
   <div class="card cfg">
     <div class="bar">
-      <div style="min-width:260px"><label>Lista</label><select id="lista"></select></div>
+      <div class="grow" style="min-width:220px"><label>Lista</label><select id="lista"></select></div>
       <button onclick="cargar()" style="margin-top:18px" title="Añade la lista a la zona de descargas sin quitar las que ya hay">➕ Añadir a descargas</button>
-      <button onclick="abrir('listas')" style="margin-top:18px" title="Abre la carpeta donde se guardan las listas (CSV)">📁 Carpeta de listas</button>
     </div>
+    <div class="bar" style="margin-bottom:18px"><button onclick="abrir('listas')" title="Abre la carpeta donde se guardan las listas (CSV)">📁 Carpeta de listas</button><span class="muted" id="ruta_listas" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0"></span></div>
     <div class="bar">
       <div class="grow"><label>Carpeta de descargas</label><input type="text" id="carpeta" onchange="guardarConfig()"></div>
       <button onclick="examinar()" style="margin-top:18px">Examinar…</button>
@@ -384,7 +389,7 @@
   </div>
  </div>
   <div class="bar sp">
-    <button class="primary" onclick="ejecutar('auto', seleccion())">⬇ Descargar originales <span id="selinfo"></span></button>
+    <button class="primary" id="btn_desc" onclick="if(!this.disabled) ejecutar('auto', seleccion())">⬇ Descargar originales <span id="selinfo"></span></button>
     <button onclick="ejecutar('buscar', seleccion())">🔎 Solo buscar versiones</button>
     <button onclick="reintentarFallidas()">↻ Reintentar fallidas</button>
     <button onclick="limpiar()" title="Oculta de la tabla los temas ya descargados">🧹 Limpiar completados</button>
@@ -436,6 +441,7 @@ async function cargarListas(){
   const l = await api("/api/listas"), cur = $("lista").value || S.lista;
   $("lista").innerHTML = l.listas.map(x=>`<option>${esc(x)}</option>`).join("") || "<option value=''>(no hay CSV en la carpeta listas)</option>";
   if (cur) $("lista").value = cur;
+  if ($("ruta_listas")) $("ruta_listas").textContent = l.carpeta ? "→ " + l.carpeta : "";
 }
 async function init(){
   await cargarListas();
@@ -610,7 +616,7 @@ async function pdfCrear(){
   if (r.error) { $("pdf_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
   $("pdf_msg").innerHTML = `<span class="ok">✔ ${r.archivos.length} listas creadas en la carpeta listas</span>`;
   await cargarListas();
-  if (anadir) { showTab("desc"); await refresh(); const nuevos = new Set(r.archivos); S.tracks.filter(t=>nuevos.has(t.lista) && !t.final).forEach(t=>sel.add(t.id)); selOne(-1,false); render(); $("status").textContent = `${r.archivos.length} listas del PDF añadidas a descargas`; }
+  if (anadir) { showTab("desc"); await refresh(); const nuevos = new Set(r.archivos); const ids = S.tracks.filter(t=>nuevos.has(t.lista)).map(t=>t.id); S.tracks.filter(t=>nuevos.has(t.lista) && !t.final).forEach(t=>sel.add(t.id)); mostrarNuevos(ids); $("status").textContent = `${r.archivos.length} listas del PDF añadidas a descargas`; }
 }
 // --- vida de la ventana: latido, salida y cierre
 const CLIENT_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -809,8 +815,18 @@ async function cargar(){
   // las pistas pendientes de la lista añadida quedan marcadas para descargar (las demás listas no se tocan)
   const nuevos = new Set(r.ids||[]);
   S.tracks.filter(t=>nuevos.has(t.id) && !t.final && !t.oculto).forEach(t=>sel.add(t.id));
-  selOne(-1,false); render();
+  mostrarNuevos(r.ids||[]);
   $("status").textContent = r.aviso || `«${nombre.replace(/\.csv$/i,"")}» añadida a descargas · ${S.listas.length} ${S.listas.length===1?"lista":"listas"}`;
+}
+function mostrarNuevos(ids){
+  // vista de todas las listas, sin filtros, y foco en la primera línea añadida
+  $("flista").value = ""; $("fano").value = ""; saveUI("fano", "");
+  const todos = document.querySelector('#filters button[data-f="todos"]'); if (todos && !todos.classList.contains("on")) todos.click();
+  NUEVOS.clear(); ids.forEach(i => NUEVOS.add(i));
+  selOne(-1,false); render();
+  const first = ids.map(i => document.getElementById("tr"+i)).find(Boolean);
+  if (first) first.scrollIntoView({block:"center", behavior:"smooth"});
+  setTimeout(() => NUEVOS.clear(), 2600);
 }
 async function quitarLista(){
   const l = $("flista").value; if (!l) return;
@@ -842,7 +858,7 @@ async function reintentar(id){ await api("/api/reintentar",{id, artist:$("ra"+id
 function toggle(id){ open.has(id)?open.delete(id):open.add(id); render(); }
 function toggleRetry(id){ const el=$("rr"+id); el.style.display = el.style.display==="flex"?"none":"flex"; }
 function seleccion(){ return [...sel]; }
-function selOne(id, on){ on?sel.add(id):sel.delete(id); $("selinfo").textContent = sel.size? `(${sel.size} marcados)` : ""; }
+function selOne(id, on){ on?sel.add(id):sel.delete(id); const si = $("selinfo"); if (si) si.textContent = sel.size? `(${sel.size} marcados)` : ""; }
 function selAll(on){ visibles().forEach(t=> on?sel.add(t.id):sel.delete(t.id)); render(); selOne(-1,false); }
 function fmtSize(b){ return b? (b/1048576).toFixed(1)+" MB" : ""; }
 function bestIdx(t){
@@ -1026,9 +1042,22 @@ function versBtn(t){
   const g = groupsOf(t), alt = g.filter(x=>!(x.cat in ORDER)).length;
   return `<button class="small" title="${n} archivos encontrados, agrupados en versiones distintas" onclick="toggle(${t.id})">${open.has(t.id)?"▾":"▸"} ${g.length} ${g.length===1?"versión":"versiones"}${alt?` (${alt} alt.)`:""}</button>`;
 }
+const NUEVOS = new Set();
+function estadoBtnDescargar(){
+  const b = $("btn_desc"); if (!b) return;
+  const por = S.tracks.filter(t => !t.oculto && !t.final && ["pendiente","encontrado"].includes(t.status)).length;
+  const activos = S.busy || S.tracks.some(t => ["buscando","descargando","en cola","esperando cola"].includes(t.status));
+  let cls = "primary", html = `⬇ Descargar originales <span id="selinfo">${sel.size?`(${sel.size} marcados)`:""}</span>`, dis = false;
+  if (!por && activos) { cls = "warn-btn"; html = '<span class="spin"></span>Descargando…'; dis = true; }
+  else if (!por && S.tracks.length) { cls = "done-btn"; html = "✔ Proceso terminado"; dis = true; }
+  if (b.className !== cls) b.className = cls;
+  if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }
+  b.disabled = dis;
+  b.title = dis ? (cls === "warn-btn" ? "Se están descargando los temas; el botón vuelve a azul cuando haya temas nuevos" : "No quedan temas por descargar") : "Busca y descarga la mejor versión original de los temas marcados (o de todos)";
+}
 function render(){
   // años
-  const ls = S.listas||[], fl0 = $("flista").value || UI.flista || "", fl = ls.includes(fl0) ? fl0 : "";
+  const ls = S.listas||[], fl0 = $("flista").value, fl = ls.includes(fl0) ? fl0 : "";
   $("flista").innerHTML = '<option value="">Todas las listas</option>' + ls.map(l=>`<option value="${esc(l)}" ${l===fl?"selected":""}>${esc(l.replace(/\.csv$/i,""))}</option>`).join("");
   $("flista").style.display = ls.length>1 ? "" : "none";
   $("btnquitar").style.display = (ls.length===1 || fl) ? "" : "none";
@@ -1038,9 +1067,10 @@ function render(){
   // descargas
   const cnt = {total:S.tracks.length, descargado:0, pendiente:0, problema:0};
   S.tracks.forEach(t=>{ if (t.status==="descargado") cnt.descargado++; else if (isProb(t)) cnt.problema++; else cnt.pendiente++; });
+  estadoBtnDescargar();
   let h = "";
   for (const t of visibles()){
-    h += `<tr class="track ${PL.cur && PL.cur.id===t.id?"playing":""}"><td><input type="checkbox" ${sel.has(t.id)?"checked":""} onchange="selOne(${t.id},this.checked)"></td>
+    h += `<tr id="tr${t.id}" class="track ${PL.cur && PL.cur.id===t.id?"playing":""} ${NUEVOS.has(t.id)?"nuevo":""}"><td><input type="checkbox" ${sel.has(t.id)?"checked":""} onchange="selOne(${t.id},this.checked)"></td>
       <td class="muted">${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${(t.genre||((S.listas||[]).length>1&&t.lista))?`<div class="muted">${esc(t.genre||"")}${(S.listas||[]).length>1&&t.lista?`${t.genre?" · ":""}📂 ${esc(t.lista.replace(/\.csv$/i,""))}`:""}</div>`:""}</td>
       <td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td>
       <td>${bkHTML(t)}</td><td>${t.final?starsHTML(t):""}</td>

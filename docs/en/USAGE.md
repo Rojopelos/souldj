@@ -125,7 +125,7 @@ The browser plays MP3, FLAC, WAV, M4A and OGG; usually not AIFF.
 
 | Button | Action |
 | --- | --- |
-| ⬇ Download originals | Searches and downloads the best original version of the ticked tracks (all of them if none is ticked). |
+| ⬇ Download originals | Searches and downloads the best original version of the ticked tracks (all of them if none is ticked). Its color shows the state: **blue** when there are new tracks to download, **yellow** ("Downloading…", with a spinner) while the current ones download, and **green** ("✔ All done") when nothing is left. |
 | 🔎 Only search versions | Searches without downloading, so you can review first. |
 | ↻ Retry failed | Tries again the ones that failed or weren't found. |
 | 🧹 Clear completed | Hides downloaded tracks from the table (doesn't delete files). |

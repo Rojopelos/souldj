@@ -125,7 +125,7 @@ El navegador reproduce MP3, FLAC, WAV, M4A y OGG; AIFF normalmente no.
 
 | Botón | Acción |
 | --- | --- |
-| ⬇ Descargar originales | Busca y descarga la mejor versión original de las pistas marcadas (de todas si no hay ninguna marcada). |
+| ⬇ Descargar originales | Busca y descarga la mejor versión original de las pistas marcadas (de todas si no hay ninguna marcada). Cambia de color según el estado: **azul** cuando hay temas nuevos por descargar, **amarillo** («Descargando…», con spinner) mientras se descarga lo que hay, y **verde** («✔ Proceso terminado») cuando no queda nada. |
 | 🔎 Solo buscar versiones | Busca sin descargar, para revisar antes. |
 | ↻ Reintentar fallidas | Vuelve a intentar las que fallaron o no se encontraron. |
 | 🧹 Limpiar completados | Oculta de la tabla lo ya descargado (no borra archivos). |

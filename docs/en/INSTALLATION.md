@@ -49,7 +49,7 @@ Which Mac do I have? Menu 🍎 → **About This Mac**: if it says "Chip Apple M�
 
 1. Open the **.dmg** for your Mac (Apple Silicon or Intel) and drag **SoulDJ** to **Applications**.
 2. The first time macOS blocks it, because the app isn't signed by Apple (the .dmg window and the
-   "LÉEME - Cómo abrir SoulDJ.txt" file remind you):
+   **IMPORTANTE.pdf** file inside explain it with pictures):
    1. Open SoulDJ from Applications and, in the warning, click **Done** (not "Move to Trash").
    2. Go to **🍎 menu → System Settings → Privacy & Security**, scroll down to "Security" and click **Open Anyway**.
    3. Confirm with your password and open SoulDJ again (**Open**). It's only needed once.

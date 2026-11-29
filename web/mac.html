@@ -78,6 +78,18 @@
   .prob p, .prob ol { color:#cfd8e3; font-size:15.5px; }
   footer { border-top:1px solid var(--line); padding:26px 20px 50px; text-align:center; color:var(--muted); font-size:14px; }
   @media (max-width:860px) { .wrap { grid-template-columns:1fr; } aside { display:none; } }
+  /* versión para imprimir / PDF del .dmg */
+  @media print {
+    @page { size:A4; margin:12mm; }
+    nav, aside, footer .back { display:none !important; }
+    .wrap { display:block; padding:0; }
+    main { padding:0; }
+    body { -webkit-print-color-adjust:exact; print-color-adjust:exact; font-size:13.5px; }
+    section.step { break-inside:auto; padding-top:18px; }
+    section.step h2, .mock, .tip, .ojo, .ok, .prob { break-inside:avoid; }
+    .btn { display:none; }
+    .mock { box-shadow:none; }
+  }
 </style>
 </head>
 <body>

@@ -50,7 +50,7 @@ Desde [Releases](https://github.com/Rojopelos/souldj/releases/latest):
 
 1. Abre el **.dmg** de tu Mac (Apple Silicon o Intel) y arrastra **SoulDJ** a **Aplicaciones**.
 2. La primera vez macOS la bloquea, porque la app no está firmada por Apple (la ventana del .dmg y el archivo
-   «LÉEME - Cómo abrir SoulDJ.txt» lo recuerdan):
+   **IMPORTANTE.pdf** que va dentro lo explican con dibujos):
    1. Abre SoulDJ desde Aplicaciones y, en el aviso, pulsa **Hecho** (no «Trasladar a la papelera»).
    2. Ve a **menú 🍎 → Ajustes del Sistema → Privacidad y seguridad**, baja hasta «Seguridad» y pulsa **Abrir igualmente**.
    3. Confirma con tu contraseña y vuelve a abrir SoulDJ (**Abrir**). Solo hace falta una vez.

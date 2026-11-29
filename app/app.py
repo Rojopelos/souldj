@@ -12,6 +12,18 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
+APP_VERSION = "1.1.0"
+APP_INFO = {
+    "nombre": "SoulDJ",
+    "version": APP_VERSION,
+    "autor": "Just a DJ",
+    "email": "just.a.dj@gmail.com",
+    "repo": "https://github.com/Rojopelos/souldj",
+    "licencia": "",
+    # Donaciones por PayPal a la cuenta asociada al email (importe en euros, editable por el usuario)
+    "donar_url": "https://www.paypal.com/donate/?business=just.a.dj%40gmail.com&currency_code=EUR&item_name=Donaci%C3%B3n%20SoulDJ&amount={importe}",
+    "donar_importe": 10,
+}
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 BASE_DIR = os.path.dirname(APP_DIR)  # C:\SOULSEEK
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
@@ -1628,6 +1640,8 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
             json_response(self, {"peticiones": out})
+        elif p == "/api/info":
+            json_response(self, APP_INFO)
         elif p == "/api/cuenta":
             json_response(self, cuenta_leer())
         elif p == "/api/ia_estado":

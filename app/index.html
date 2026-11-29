@@ -16,6 +16,7 @@
   header .right { margin-left:auto; display:flex; align-items:center; gap:14px; }
   h1 { font-size:30px; line-height:1; margin:0; align-self:center; letter-spacing:-.5px; font-weight:700; }
   h1 span { color:var(--acc); }
+  a { color:var(--acc); }
   .tabs { display:flex; gap:2px; align-self:flex-end; }
   .tab { padding:9px 16px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; cursor:pointer; color:var(--muted); }
   .tab.on { background:var(--bg); border-color:var(--line); color:var(--text); }
@@ -111,8 +112,38 @@
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <div class="right"><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="status" id="status">—</span></div>
+  <div class="right"><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="status" id="status">—</span></div>
 </header>
+<div id="info_modal" class="modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('info_modal')">
+  <div class="card" style="width:500px; max-width:92vw">
+    <div style="display:flex; align-items:center; gap:14px; margin-bottom:6px">
+      <img src="/static/icon-192.png" alt="" style="width:56px; height:56px; border-radius:12px">
+      <div><div style="font-size:24px; font-weight:700"><span style="color:var(--acc)">Soul</span>DJ</div>
+      <div class="muted" id="info_version">Versión —</div></div>
+    </div>
+    <table style="width:100%; margin:10px 0 4px; border-collapse:collapse" class="info_tab">
+      <tr><td class="muted" style="width:110px; padding:4px 0">Autoría</td><td id="info_autor">—</td></tr>
+      <tr><td class="muted" style="padding:4px 0">Contacto</td><td><a id="info_mail" href="#">—</a></td></tr>
+      <tr><td class="muted" style="padding:4px 0">Código</td><td><a id="info_repo" href="#" target="_blank" rel="noopener">—</a></td></tr>
+      <tr><td class="muted" style="padding:4px 0">Basado en</td><td><a href="https://github.com/fiso64/sockseek" target="_blank" rel="noopener">Sockseek</a> · librosa · mutagen</td></tr>
+    </table>
+    <p class="muted" style="font-size:12px">Para dudas, errores o ideas, escribe al correo de contacto o abre una incidencia en GitHub. Descarga solo música que tengas derecho a descargar.</p>
+    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('info_modal'); abrirDonar()">💛 Donar</button><button class="small primary" onclick="cerrarModal('info_modal')">Cerrar</button></div>
+  </div>
+</div>
+<div id="donar_modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('donar_modal')">
+  <div class="card" style="width:440px; max-width:92vw">
+    <h2 style="font-size:18px">💛 Apoya SoulDJ</h2>
+    <p class="muted" style="margin-top:0">SoulDJ es gratuito. Si te ahorra horas de búsqueda, puedes invitarme a algo para que siga mejorándolo.</p>
+    <div class="bar" id="donar_presets" style="margin:10px 0">
+      <button class="small" data-v="5">5 €</button><button class="small" data-v="10">10 €</button><button class="small" data-v="20">20 €</button><button class="small" data-v="50">50 €</button>
+    </div>
+    <label class="muted" for="donar_importe">Importe (€)</label>
+    <div class="bar"><input id="donar_importe" type="number" min="1" max="1000" step="1" value="10" style="width:120px"><span class="muted">EUR · pago seguro con PayPal (también con tarjeta)</span></div>
+    <div id="donar_msg" class="err" style="min-height:18px; margin-top:6px"></div>
+    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('donar_modal')">Ahora no</button><button class="small primary" onclick="donar()">Donar con PayPal</button></div>
+  </div>
+</div>
 <div id="claude_login" style="display:none; position:fixed; inset:0; z-index:51; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
   <div class="card" style="width:480px; max-width:92vw">
     <h2 style="font-size:18px">🤖 Inicia sesión en Claude</h2>
@@ -478,6 +509,33 @@ async function iaComprobar(forzar){
   $("ia_help").open = !IA.ok;
   cargarPeticiones();
   return s;
+}
+// --- información y donaciones
+let INFO = null;
+async function cargarInfo(){ if (!INFO) INFO = await api("/api/info"); return INFO; }
+function cerrarModal(id){ $(id).style.display = "none"; }
+async function abrirInfo(){
+  const i = await cargarInfo();
+  $("info_version").textContent = "Versión " + i.version;
+  $("info_autor").textContent = i.autor;
+  $("info_mail").textContent = i.email; $("info_mail").href = "mailto:" + i.email + "?subject=" + encodeURIComponent("SoulDJ " + i.version);
+  $("info_repo").textContent = i.repo.replace("https://", ""); $("info_repo").href = i.repo;
+  $("info_modal").style.display = "flex";
+}
+async function abrirDonar(){
+  const i = await cargarInfo();
+  $("donar_importe").value = i.donar_importe; marcarPreset(); $("donar_msg").textContent = "";
+  $("donar_modal").style.display = "flex";
+}
+function marcarPreset(){ document.querySelectorAll("#donar_presets button").forEach(b => b.classList.toggle("primary", +b.dataset.v === +$("donar_importe").value)); }
+document.addEventListener("click", e => { const b = e.target.closest("#donar_presets button"); if (b) { $("donar_importe").value = b.dataset.v; marcarPreset(); } });
+document.addEventListener("input", e => { if (e.target.id === "donar_importe") marcarPreset(); });
+async function donar(){
+  const v = Math.round(+$("donar_importe").value);
+  if (!(v >= 1 && v <= 1000)) { $("donar_msg").textContent = "Pon un importe entre 1 y 1000 €"; return; }
+  const i = await cargarInfo();
+  window.open(i.donar_url.replace("{importe}", v), "_blank", "noopener");
+  cerrarModal("donar_modal");
 }
 // --- instalar como aplicación (PWA)
 let INSTALL_EVT = null;

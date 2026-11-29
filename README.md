@@ -68,3 +68,14 @@ iniciar_app.bat Arranca SoulDJ (instala las librerías de análisis la primera v
 SoulDJ es una herramienta para organizar tu música. Soulseek es una red P2P donde los usuarios comparten sus propios
 archivos. Descarga solo música que tengas derecho a obtener y respeta la legislación de tu país y a los artistas:
 si un tema te gusta, cómpralo o escúchalo en las plataformas oficiales.
+
+## Autoría, contacto y donaciones
+
+**SoulDJ 1.1.0** · creado por **Just a DJ**.
+
+- Contacto: [just.a.dj@gmail.com](mailto:just.a.dj@gmail.com)
+- Errores e ideas: [incidencias de GitHub](https://github.com/Rojopelos/souldj/issues)
+
+SoulDJ es gratuito. Si te resulta útil, puedes apoyar el proyecto con una donación (10 € por defecto, el importe lo
+eliges tú): **[Donar con PayPal](https://www.paypal.com/donate/?business=just.a.dj%40gmail.com&currency_code=EUR&item_name=Donaci%C3%B3n%20SoulDJ&amount=10)**.
+También desde la app, con el botón **💛 Donar**. La versión y los datos de contacto están en el botón **ℹ️**.

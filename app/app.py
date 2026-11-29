@@ -2448,10 +2448,23 @@ class Handler(BaseHTTPRequestHandler):
                         path = os.path.join(root, t["final"])
                         break
         if not path or not os.path.isfile(path):
+            log_write("audio no encontrado", "Pista %s · ruta %r · URL %s" % (tid, path, self.path))
             return self.send_error(404)
+        # se abre antes de enviar nada: si otro proceso lo tiene bloqueado un instante (p. ej. escribiendo las
+        # etiquetas tras el análisis), se reintenta en lugar de cortar la reproducción a medias
+        fh = None
+        for _ in range(20):
+            try:
+                fh = open(path, "rb")
+                break
+            except PermissionError:
+                time.sleep(0.25)
+        if fh is None:
+            log_write("audio bloqueado", "No se pudo abrir %r (lo tiene abierto otro programa)" % path)
+            return self.send_error(423, "Archivo en uso")
         ctype = {".mp3": "audio/mpeg", ".flac": "audio/flac", ".wav": "audio/wav", ".m4a": "audio/mp4",
                  ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aiff": "audio/aiff", ".aif": "audio/aiff"}.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
-        size = os.path.getsize(path)
+        size = os.fstat(fh.fileno()).st_size
         start, end = 0, size - 1
         rng = self.headers.get("Range")
         if rng and rng.startswith("bytes="):
@@ -2471,7 +2484,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(end - start + 1))
         self.end_headers()
         try:
-            with open(path, "rb") as f:
+            with fh as f:
                 f.seek(start)
                 left = end - start + 1
                 while left > 0:

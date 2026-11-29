@@ -1187,7 +1187,8 @@ function plPlay(id, ver){
   let r = ver != null ? (t.results||[]).find(x => x.idx===ver && x.downloaded) : null;
   if (r && r.downloaded === t.final) r = null;
   const vkey = r ? r.idx : null;
-  if (PL.cur && !PL.cur.ext && PL.cur.id===id && (PL.cur.ver ?? null) === vkey){ plToggle(); return; }
+  const au = audio();
+  if (PL.cur && !PL.cur.ext && PL.cur.id===id && (PL.cur.ver ?? null) === vkey && !au.error && au.src){ plToggle(); return; }
   PL.cur = Object.assign({}, t, {ver: vkey});
   const fich = r ? r.downloaded : t.final;
   const a = audio(); a.src = "/audio/"+id+(r?"v"+r.idx:"")+"?v="+encodeURIComponent(fich); a.play().catch(()=>{});
@@ -1252,7 +1253,13 @@ function initPlayer(){
   a.onloadedmetadata = () => { $("pl_dur").textContent = fmtT(a.duration); };
   a.onplay = a.onpause = () => { $("pl_play").textContent = a.paused? "▶" : "❚❚"; render(); };
   a.onended = () => plNext();
-  a.onerror = () => { $("pl_t2").textContent = "No se puede reproducir este archivo en el navegador (p. ej. AIFF)"; };
+  a.onerror = async () => {
+    // averigua el motivo: archivo que no está, bloqueado por otro programa o formato que el navegador no sabe abrir
+    let st = 0; try { st = (await fetch(a.src, {headers:{Range:"bytes=0-1"}})).status; } catch(e) {}
+    $("pl_t2").textContent = st === 404 ? "No encuentro el archivo en su carpeta (¿se movió o renombró fuera de SoulDJ?)"
+      : st === 423 ? "El archivo está en uso por otro programa; vuelve a pulsar ▶ en unos segundos"
+      : "No se puede reproducir este archivo en el navegador (p. ej. AIFF)";
+  };
   sk.oninput = () => { seeking = true; if (a.duration) $("pl_pos").textContent = fmtT(sk.value/1000*a.duration); };
   sk.onchange = () => { if (a.duration) a.currentTime = sk.value/1000*a.duration; seeking = false; };
   document.addEventListener("keydown", e => { if (e.code==="Space" && !["INPUT","TEXTAREA","SELECT","BUTTON"].includes(document.activeElement.tagName)){ e.preventDefault(); plToggle(); } });

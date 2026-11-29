@@ -1104,7 +1104,7 @@ async function reintentar(id){ await api("/api/reintentar",{id, artist:$("ra"+id
 function toggle(id){ open.has(id)?open.delete(id):open.add(id); render(); }
 function toggleRetry(id){ const el=$("rr"+id); el.style.display = el.style.display==="flex"?"none":"flex"; }
 function seleccion(){ return [...sel]; }
-function selOne(id, on){ on?sel.add(id):sel.delete(id); const si = $("selinfo"); if (si) si.textContent = sel.size? `(${sel.size} marcados)` : ""; }
+function selOne(id, on){ if (id >= 0) { on?sel.add(id):sel.delete(id); } estadoBtnDescargar(); }
 function selAll(on){ visibles().forEach(t=> on?sel.add(t.id):sel.delete(t.id)); render(); selOne(-1,false); }
 function fmtSize(b){ return b? (b/1048576).toFixed(1)+" MB" : ""; }
 function bestIdx(t){
@@ -1330,9 +1330,11 @@ function versBtn(t){
 const NUEVOS = new Set();
 function estadoBtnDescargar(){
   const b = $("btn_desc"); if (!b) return;
-  const por = S.tracks.filter(t => !t.oculto && !t.final && ["pendiente","encontrado"].includes(t.status)).length;
+  // lo que haría el botón: los temas marcados o, si no hay marcados, los que se ven con los filtros actuales
+  const ambito = sel.size ? S.tracks.filter(t => sel.has(t.id)) : (typeof visibles === "function" ? visibles() : S.tracks);
+  const por = ambito.filter(t => !t.oculto && !t.final && ["pendiente","encontrado"].includes(t.status)).length;
   const activos = S.busy || S.tracks.some(t => ["buscando","descargando","en cola","esperando cola"].includes(t.status));
-  let cls = "primary", html = `⬇ Descargar originales <span id="selinfo">${sel.size?`(${sel.size} marcados)`:""}</span>`, dis = false;
+  let cls = "primary", html = `⬇ Descargar originales <span id="selinfo">${sel.size?(por===sel.size?`(${sel.size} marcados)`:`(${por} de ${sel.size} marcados)`):""}</span>`, dis = false;
   if (!por && activos) { cls = "warn-btn"; html = '<span class="spin"></span>Descargando…'; dis = true; }
   else if (!por && S.tracks.length) { cls = "done-btn"; html = "✔ Proceso terminado"; dis = true; }
   if (b.className !== cls) b.className = cls;

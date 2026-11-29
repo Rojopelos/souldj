@@ -238,6 +238,7 @@
     [/^✔ (\d+) resultados? nuevos?: los tienes en las versiones del tema, marcados como manual\.$/, "✔ $1 new result(s): they're in the track's versions, tagged manual."],
     [/^✖ Sin resultados para «(.+)»\. Prueba a cambiar el texto \(menos palabras, otro nombre del artista…\)\.$/, "✖ No results for «$1». Try changing the text (fewer words, another artist name…)."],
     [/^\((\d+) marcados\)$/, "($1 ticked)"],
+    [/^\((\d+) de (\d+) marcados\)$/, "($1 of $2 ticked)"],
     [/^✔ Petición creada: (.+)$/, "✔ Request created: $1"],
     [/^› Creando petición(\.*\s*)$/, "› Creating request$1"],
     [/^› Generando lista con Claude(\.*\s*)(\d+:\d{2})$/, "› Generating list with Claude$1$2"],

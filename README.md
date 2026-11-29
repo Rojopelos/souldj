@@ -87,7 +87,7 @@ si un tema te gusta, cómpralo o escúchalo en las plataformas oficiales.
 
 ## Autoría, contacto y donaciones
 
-**SoulDJ 1.3.0** · creado por **Just a DJ**.
+**SoulDJ 1.4.0** · creado por **Just a DJ**.
 
 - Contacto: [just.a.dj@gmail.com](mailto:just.a.dj@gmail.com)
 - Errores e ideas: [incidencias de GitHub](https://github.com/Rojopelos/souldj/issues)

@@ -84,6 +84,9 @@
   .bar .grow { flex:1; min-width:220px; }
   .muted { color:var(--muted); font-size:12px; }
   .err { color:var(--err); font-size:12px; }
+  .err.tip, .muted.tip { cursor:help; }
+  .warn-txt { color:#f5c542; margin-top:4px; }
+  .loglink { color:var(--acc, #4fc3f7); text-decoration:underline; }
   .ok { color:var(--ok); }
   table { width:100%; border-collapse:collapse; }
   th { text-align:left; color:var(--muted); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--line); padding:8px 6px; }
@@ -196,6 +199,14 @@
     <div class="bar" style="justify-content:flex-end"><button class="small" id="mn_cancel" onclick="cerrarModal('manual_modal')">Cancelar</button><button class="primary" id="mn_go" onclick="buscarManual()">🔎 Buscar</button></div>
   </div>
 </div>
+<div id="log_modal" style="display:none; position:fixed; inset:0; z-index:53; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('log_modal')">
+  <div class="card" style="width:820px; max-width:95vw">
+    <h2 style="font-size:18px">📄 Log de Sockseek</h2>
+    <p class="muted" style="margin-top:0;font-size:12px" id="log_nombre"></p>
+    <pre id="log_txt" style="max-height:60vh;overflow:auto;background:#0b1016;border:1px solid var(--line,#223);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;word-break:break-word"></pre>
+    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('log_modal')">Cerrar</button></div>
+  </div>
+</div>
 <div id="claude_login" style="display:none; position:fixed; inset:0; z-index:51; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
   <div class="card" style="width:480px; max-width:92vw">
     <h2 style="font-size:18px">🤖 Inicia sesión en Claude</h2>
@@ -221,6 +232,7 @@
     <label style="margin-top:8px">Contraseña</label>
     <div class="bar" style="margin:0"><input type="password" id="lg_pass" class="grow"><button class="small" onclick="$('lg_pass').type = $('lg_pass').type==='password'?'text':'password'">👁</button></div>
     <div class="bar"><button class="small" onclick="generarCuenta()">🎲 Generar usuario y contraseña</button></div>
+    <div id="lg_aux" class="muted" style="font-size:12px;margin:4px 0"></div>
     <div id="lg_msg" class="muted" style="min-height:18px"></div>
     <div class="bar" style="justify-content:flex-end">
       <button onclick="cerrarCuenta()" id="lg_cancel">Cancelar</button>
@@ -709,12 +721,41 @@ async function iaGenerar(f){
 }
 async function abrirListaCreada(a){ await cargarListas(); $("lista").value = a; showTab("desc"); await cargar(); }
 setInterval(()=>{ if (document.querySelector("section#origen.on #o_ia.on") && GEN.estado !== "generando") cargarPeticiones(); }, 8000);
+// ---- errores: explicación al pasar por encima y enlace al log
+function explicaError(e){
+  const m = e.match(/código (-?\d+)/);
+  if (m && m[1] === "1") return "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.";
+  if (m) return `Código ${m[1]} = Sockseek se cerró con un error. Mira el log para ver el motivo exacto.`;
+  if (/cola/i.test(e)) return "El usuario que comparte la canción tiene su cola de subidas llena. SoulDJ se queda esperando su turno (con la cuenta de espera, si está disponible) y lo reintenta solo; mientras, sigue con el resto.";
+  if (/Falló con/.test(e)) return "La descarga desde ese usuario no salió bien. SoulDJ prueba automáticamente con la siguiente mejor copia.";
+  if (/Sin resultados/.test(e)) return "Soulseek no devolvió ningún archivo para esta búsqueda. Prueba la búsqueda manual con otro texto.";
+  return "";
+}
+function errorHTML(t){
+  const manual = t.error.startsWith("Búsqueda manual:"), tip = explicaError(t.error);
+  const T = s => (window.I18N ? I18N.t(s) : s);
+  let txt = esc(T(t.error));
+  const link = t.log ? `<a href="#" class="loglink" onclick="verLog(event,'${esc(t.log)}')">${T("ver log")}</a>` : "";
+  const ref = ["(ver logs)", "(see logs)"].find(x => txt.includes(x));
+  if (link && ref) txt = txt.replace(ref, `(${link})`); else if (link) txt += ` (${link})`;
+  return `<div class="${manual?"muted":"err"}${tip?" tip":""}"${tip?` title="${esc(T(tip))}"`:""}>${txt}</div>`;
+}
+async function verLog(ev, nombre){
+  ev.preventDefault(); ev.stopPropagation();
+  $("log_nombre").textContent = nombre; $("log_txt").textContent = "Cargando…"; $("log_modal").style.display = "flex";
+  try { const r = await fetch("/log/" + encodeURIComponent(nombre)); $("log_txt").textContent = await r.text(); }
+  catch(e){ $("log_txt").textContent = "No se pudo leer el log."; }
+}
 // ---- cuenta Soulseek
 async function abrirCuenta(forzar){
   const c = await api("/api/cuenta");
   $("lg_user").value = c.usuario || ""; $("lg_pass").value = ""; $("lg_file").textContent = c.archivo;
   $("lg_msg").textContent = c.configurada ? "Cuenta configurada. Escribe una contraseña nueva solo si quieres cambiarla." : "";
   $("lg_cancel").style.display = c.configurada ? "" : "none";
+  const k = (S && S.cuentas) || {};
+  $("lg_aux").innerHTML = c.configurada ? (k.busca || k.cola
+    ? `Para buscar y esperar colas sin frenar las descargas, SoulDJ usa además dos cuentas con tu misma contraseña: <b>${esc(k.busca||"—")}</b> (búsquedas) y <b>${esc(k.cola||"—")}</b> (espera en colas llenas). Soulseek las crea solas la primera vez.`
+    : "") + (k.aviso ? `<div class="warn-txt">⚠ ${esc(k.aviso)}</div>` : "") : "";
   $("login").style.display = "flex"; $("lg_user").focus();
 }
 function cerrarCuenta(){ $("login").style.display = "none"; }
@@ -1106,7 +1147,7 @@ function starsHTML(t){
 async function valorar(id, n){ const t = findAny(id); if (t) t.rating = n; render(); const r = await api("/api/valorar",{id, estrellas:n}); if (r.error) $("status").textContent = "Valoración guardada en la app, pero no en el archivo: "+r.error; }
 async function analizar(){ const r = await api("/api/analizar",{}); $("status").textContent = r.libs===false ? r.error : `${r.n} temas en cola para analizar BPM y tono`; refresh(); }
 function statusHTML(t){
-  return `<span class="pill s-${t.status.replace(/ /g,"_")}">${esc(t.status)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?`<div class="${t.error.startsWith("Búsqueda manual:")?"muted":"err"}">${esc(t.error)}</div>`:""}`
+  return `<span class="pill s-${t.status.replace(/ /g,"_")}">${esc(t.status)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?errorHTML(t):""}`
 ;
 }
 function versBtn(t){

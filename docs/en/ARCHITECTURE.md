@@ -32,8 +32,12 @@
 
 ## Sockseek integration
 
-All Soulseek communication goes through `run_sockseek(args)`, which adds `--listen-port <puerto_soulseek>` and
-`--no-progress`, runs without a window (`CREATE_NO_WINDOW` on Windows) and saves the full output in `app/logs/`.
+All Soulseek communication goes through `run_sockseek(args, rol)`, which adds `--listen-port <puerto_soulseek>` and
+`--no-progress`, runs without a window (`CREATE_NO_WINDOW`) and saves the full output to `app/logs/` (errors link
+their log: `GET /log/<file>`). Each role uses a different account, since Soulseek doesn't allow two sessions with the
+same one: `descarga` → your account (base port); `busqueda` → `<user>_busca` (+1); `cola` → `<user>_cola` (+2), with
+your same password via `--user/--pass` (masked in the log). If a helper account can't log in, that role falls back
+to your account, serialized with `SESSION_LOCK`.
 
 | Operation | Call |
 | --- | --- |
@@ -84,7 +88,9 @@ Destination (`out_dir`): `carpeta_descargas[/<track folder or list>][/<year>]`, 
 | Thread | Role |
 | --- | --- |
 | HTTP (`ThreadingHTTPServer`) | Serves the UI |
-| `worker()` | Consumes `JOBS` (searches, list processing) and runs `run_batch()` when `PENDING` reaches N, the search queue empties or there's a manual pick (priority); when idle, runs due `WAITING` tracks |
+| `worker()` | Searches: consumes `PRIORITY` (manual searches) and `JOBS` and puts chosen tracks in `PENDING` |
+| `downloader()` | Downloads in parallel: as soon as `PENDING` has something it runs `run_batch()` with up to N tracks (with a single account it groups as before) |
+| `waiter()` | With the `_cola` account, waits for a turn on `WAITING` tracks without slowing the rest |
 | `monitor_progress()` | During a batch, measures the size of the `.incomplete` files every second and computes percentage and speed (moving average) |
 | `analysis_worker()` | Consumes `ANALYSIS_Q`: analyzes and tags each downloaded track |
 | `ia_generar()` | One thread per request running `claude -p` |
@@ -99,10 +105,10 @@ Manual picks are inserted at the front of `PENDING`, so they go out in the next 
 - If the failure means the user is busy (`is_queue_error`: *Too many files*, queue, *stale*, *timed out*), the result
   gets `cola=True`. When no sources are left, `start_waiting()` sets the track to **esperando cola** (waiting in queue)
   with the best of those copies and adds it to `WAITING`.
-- When there are no pending searches or downloads, the worker runs the `WAITING` tracks whose `proximo` time has passed
-  with `--max-stale-time 600000 --max-retries 3`. If it fails again, it's rescheduled 5 minutes later. A thread watches
-  the batch and cuts it as soon as new work arrives (`PRIORITY`, `PENDING` or `JOBS`); the track then goes back to
-  waiting in 60 s without counting the attempt. **Stop** clears `WAITING`.
+- `waiter()` runs the `WAITING` tracks whose `proximo` time has passed with `--max-stale-time 600000 --max-retries 3`
+  from the `_cola` account; if still queued it tries again after 30 s. Without that account `downloader()` does it
+  when idle, every 5 min, and a thread cuts the wait as soon as a new download arrives (`PENDING`); the track goes back
+  to waiting in 60 s without counting the attempt. **Stop** clears `WAITING` and kills all three processes.
 
 ## Release year
 

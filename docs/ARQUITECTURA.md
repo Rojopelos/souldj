@@ -30,8 +30,12 @@
 
 ## Integración con Sockseek
 
-Toda la comunicación con Soulseek pasa por `run_sockseek(args)`, que añade `--listen-port <puerto_soulseek>` y
-`--no-progress`, ejecuta sin ventana (`CREATE_NO_WINDOW`) y guarda la salida completa en `app/logs/`.
+Toda la comunicación con Soulseek pasa por `run_sockseek(args, rol)`, que añade `--listen-port <puerto_soulseek>` y
+`--no-progress`, ejecuta sin ventana (`CREATE_NO_WINDOW`) y guarda la salida completa en `app/logs/` (los errores
+enlazan su log: `GET /log/<archivo>`). Según el rol usa una cuenta distinta, porque Soulseek no admite dos sesiones
+con la misma: `descarga` → tu cuenta (puerto base); `busqueda` → `<usuario>_busca` (+1); `cola` → `<usuario>_cola`
+(+2), con tu misma contraseña vía `--user/--pass` (enmascarada en el log). Si una cuenta auxiliar no entra, ese rol
+vuelve a tu cuenta y se serializa con `SESSION_LOCK`.
 
 | Operación | Llamada |
 | --- | --- |
@@ -85,7 +89,9 @@ Destino (`out_dir`): `carpeta_descargas[/<carpeta del tema o lista>][/<año>]`, 
 | Hilo | Función |
 | --- | --- |
 | HTTP (`ThreadingHTTPServer`) | Atiende la interfaz |
-| `worker()` | Consume `JOBS` (búsquedas, procesos de lista) y lanza `run_batch()` cuando `PENDING` llega a N, la cola de búsquedas se vacía o hay una elección manual (prioridad); sin nada pendiente, lanza los temas de `WAITING` que toquen |
+| `worker()` | Busca: consume `PRIORITY` (búsquedas manuales) y `JOBS` y deja los temas elegidos en `PENDING` |
+| `downloader()` | Descarga en paralelo: en cuanto hay algo en `PENDING` lanza `run_batch()` con hasta N temas (con una sola cuenta, agrupa como antes) |
+| `waiter()` | Con la cuenta `_cola`, espera turno con los temas de `WAITING` sin frenar lo demás |
 | `monitor_progress()` | Durante un lote mide cada segundo el tamaño de los archivos `.incomplete` y calcula porcentaje y velocidad (media móvil) |
 | `analysis_worker()` | Consume `ANALYSIS_Q`: analiza y etiqueta cada tema descargado |
 | `ia_generar()` | Un hilo por petición que ejecuta `claude -p` |
@@ -100,10 +106,10 @@ Las elecciones manuales se insertan al principio de `PENDING`, así que salen en
 - Si el fallo es de usuario ocupado (`is_queue_error`: *Too many files*, cola, *stale*, *timed out*), el resultado
   queda con `cola=True`. Cuando no quedan más fuentes, `start_waiting()` pone el tema en **esperando cola** con la
   mejor de esas copias y lo añade a `WAITING`.
-- El *worker*, cuando no hay búsquedas ni descargas pendientes, lanza los temas de `WAITING` cuyo `proximo` ha vencido
-  con `--max-stale-time 600000 --max-retries 3`. Si vuelve a fallar, se reprograma 5 minutos después. Un hilo vigila
-  el lote y lo corta en cuanto llega trabajo nuevo (`PRIORITY`, `PENDING` o `JOBS`); entonces el tema vuelve a la
-  espera en 60 s sin contar el intento. **Parar** vacía `WAITING`.
+- `waiter()` lanza los temas de `WAITING` cuyo `proximo` ha vencido con `--max-stale-time 600000 --max-retries 3`
+  desde la cuenta `_cola`; si sigue en cola, vuelve a intentarlo a los 30 s. Sin esa cuenta, lo hace `downloader()`
+  cuando no hay nada más, cada 5 min, y un hilo corta la espera en cuanto llega una descarga nueva (`PENDING`); el
+  tema vuelve a la espera en 60 s sin contar el intento. **Parar** vacía `WAITING` y mata los tres procesos.
 
 ## Año de lanzamiento
 

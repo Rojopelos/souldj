@@ -87,7 +87,7 @@ stream it on the official platforms.
 
 ## Author, contact and donations
 
-**SoulDJ 1.3.0** · made by **Just a DJ**.
+**SoulDJ 1.4.0** · made by **Just a DJ**.
 
 - Contact: [just.a.dj@gmail.com](mailto:just.a.dj@gmail.com)
 - Bugs and ideas: [GitHub issues](https://github.com/Rojopelos/souldj/issues)

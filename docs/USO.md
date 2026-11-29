@@ -150,9 +150,26 @@ cualquier otra versión.
 
 **Último recurso: esperar en la cola.** Si todas las fuentes que quedan solo fallaron porque el usuario estaba
 ocupado (cola llena, descarga parada), el tema pasa a **esperando cola**: SoulDJ se pone a la cola del mejor de esos
-usuarios y lo reintenta cada 5 minutos, con hasta 10 minutos de espera por intento, siempre que no haya otras
-descargas en marcha. Si mientras espera pides otra cosa (descargar, reintentar, buscar a mano), la espera se corta al
-momento y se retoma después, así que nunca bloquea al resto. Mejor tarde que nunca. **■ Parar** cancela la espera.
+usuarios con la **cuenta de espera** (ver abajo) y se queda ahí, reintentando solo, mientras sigue buscando y
+descargando todo lo demás. Mejor tarde que nunca. **■ Parar** cancela la espera.
+
+**Ver qué pasó.** Los errores llevan un enlace **ver log** que abre en una ventanita lo que respondió Sockseek. Si
+pasas el ratón por encima del texto rojo verás qué significa (por ejemplo, *código 1* = Sockseek terminó sin
+conseguirlo: normalmente nadie comparte esa canción con ese nombre; prueba la búsqueda manual).
+
+### Buscar mientras se descarga: las cuentas auxiliares
+
+Soulseek no deja abrir dos sesiones con la misma cuenta, así que SoulDJ usa, además de la tuya, dos cuentas con tu
+misma contraseña que Soulseek crea solas la primera vez:
+
+| Cuenta | Para qué |
+| --- | --- |
+| `tuusuario` | Descargas |
+| `tuusuario_busca` | Búsquedas: en cuanto encuentra un tema lo pone a bajar y sigue con el siguiente |
+| `tuusuario_cola` | Esperar turno en usuarios con la cola llena, sin frenar el resto |
+
+Las verás en la ventana de la cuenta (👤). Si alguna no puede entrar (por ejemplo, porque ese nombre ya lo tiene otra
+persona), SoulDJ avisa y vuelve a hacerlo con tu cuenta, por turnos, como antes.
 
 ### Versión original y nombres
 

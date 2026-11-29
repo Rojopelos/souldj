@@ -10,9 +10,9 @@ Solo usa la librería estándar de Python.
 import base64, io, urllib.request, urllib.parse, urllib.error
 import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time, traceback, unicodedata, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,
@@ -277,25 +277,87 @@ def log_write(name, text):
     return path
 
 
-CURRENT_PROC = {"p": None}
+CURRENT_PROC = {"p": None, "s": None, "c": None}
+LAST_LOG = {"p": "", "s": "", "c": ""}   # último log de cada sesión, para enlazarlo desde los errores
 
 
-def run_sockseek(args, label, timeout=600):
-    cmd = [CFG["sockseek"]] + args + ["--listen-port", str(CFG["puerto_soulseek"]), "--no-progress"] + list(CFG.get("extra_args", []))
+SESSION = {"dual": True, "cola": True, "aviso": ""}   # dual: una cuenta busca mientras la otra descarga
+SESSION_LOCK = threading.Lock()          # sin segunda cuenta, búsquedas y descargas se turnan
+
+
+def conf_credentials():
+    user = pw = ""
+    try:
+        with open(conf_path(), encoding="utf-8-sig") as f:
+            for ln in f:
+                m = re.match(r"\s*(username|password)\s*=\s*(.*)$", ln)
+                if m and m.group(1) == "username":
+                    user = m.group(2).strip()
+                elif m and m.group(1) == "password":
+                    pw = m.group(2).strip()
+    except FileNotFoundError:
+        pass
+    return user, pw
+
+
+ACCOUNT_SUFFIX = {"busqueda": "_busca", "cola": "_cola"}
+PORT_OFFSET = {"busqueda": 1, "cola": 2}
+PROC_KEY = {"busqueda": "s", "cola": "c", "descarga": "p"}
+
+
+def search_account(rol="busqueda"):
+    """Cuentas auxiliares con tu misma contraseña (Soulseek las crea al entrar por primera vez):
+    <usuario>_busca para buscar mientras se descarga y <usuario>_cola para esperar turno en colas llenas."""
+    user, pw = conf_credentials()
+    if not user or not pw:
+        return None
+    return (user[:24] + ACCOUNT_SUFFIX[rol], pw)
+
+
+def aux_enabled(rol):
+    return (rol == "busqueda" and SESSION["dual"]) or (rol == "cola" and SESSION["cola"])
+
+
+def run_sockseek(args, label, timeout=600, rol="descarga"):
+    """rol "descarga" usa tu cuenta; rol "busqueda" usa la cuenta <usuario>_busca para poder buscar mientras se
+    descarga. Si esa cuenta no puede entrar, las búsquedas usan tu cuenta y se turnan con las descargas."""
+    cuenta = search_account(rol) if rol in ACCOUNT_SUFFIX and aux_enabled(rol) else None
+    port = CFG["puerto_soulseek"] + (PORT_OFFSET[rol] if cuenta else 0)
+    extra = ["--user", cuenta[0], "--pass", cuenta[1]] if cuenta else []
+    cmd = [CFG["sockseek"]] + args + extra + ["--listen-port", str(port), "--no-progress"] + list(CFG.get("extra_args", []))
     flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
     env = dict(os.environ, DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION="0", NO_COLOR="1")
-    p = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         stdin=subprocess.DEVNULL, creationflags=flags, env=env)
-    CURRENT_PROC["p"] = p
+    lock = None if cuenta else SESSION_LOCK
+    if lock:
+        lock.acquire()
+    key = PROC_KEY.get(rol, "p") if cuenta else "p"
     try:
-        out, _ = p.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        p.kill()
-        out, _ = p.communicate()
+        p = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, creationflags=flags, env=env)
+        CURRENT_PROC[key] = p
+        try:
+            out, _ = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, _ = p.communicate()
+        finally:
+            CURRENT_PROC[key] = None
     finally:
-        CURRENT_PROC["p"] = None
+        if lock:
+            lock.release()
     text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", decode(out or b""))
-    log_write(label, "CMD: " + " ".join('"%s"' % c if " " in c else c for c in cmd) + "\nRC: %s\n\n" % p.returncode + text)
+    shown = [c if c != (cuenta[1] if cuenta else None) else "********" for c in cmd]
+    LAST_LOG[key] = log_write(label, "CMD: " + " ".join('"%s"' % c if " " in c else c for c in shown) + "\nRC: %s\n\n" % p.returncode + text)
+    if cuenta and re.search(r"login failed|invalidpass|invalid password|invalidusername", text, re.I):
+        # la cuenta auxiliar no sirve (p. ej. el nombre ya es de otra persona): se vuelve a tu cuenta, por turnos
+        if rol == "busqueda":
+            SESSION["dual"] = False
+            SESSION["aviso"] = "La cuenta de búsqueda %s no pudo entrar; se busca con tu cuenta, por turnos." % cuenta[0]
+        else:
+            SESSION["cola"] = False
+            SESSION["aviso"] = "La cuenta de espera %s no pudo entrar; las colas se esperan con tu cuenta." % cuenta[0]
+        log_write("cuenta busqueda", SESSION["aviso"])
+        return run_sockseek(args, label, timeout, rol)
     return p.returncode, text
 
 
@@ -617,14 +679,14 @@ def existing_final(t):
 
 def do_search(t):
     t["status"] = "buscando"
-    STATE["current"] = "Buscando: %s - %s" % (t["artist"], t["title"])
+    STATE["cur_busq"] = "Buscando: %s - %s" % (t["artist"], t["title"])
     if t.get("free"):
         query = t["s_title"]
     else:
         query = "artist=%s, title=%s" % (t["s_artist"], t["s_title"]) if t["s_artist"] else "title=%s" % t["s_title"]
     args = [query, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
             "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
-    rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=180)
+    rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=180, rol="busqueda")
     if "login failed" in out.lower():
         t["status"] = "error"
         t["error"] = "No pudo entrar en Soulseek: " + out.strip().splitlines()[-1][:200]
@@ -658,6 +720,7 @@ def do_search(t):
     if not results:
         t["status"] = "no encontrado"
         t["error"] = "" if raw else ("Sin resultados" if rc == 0 else "Sockseek terminó con código %s (ver logs)" % rc)
+        t["log"] = os.path.basename(LAST_LOG["s" if aux_enabled("busqueda") else "p"])
     else:
         t["status"] = "encontrado"
 
@@ -667,10 +730,10 @@ def do_search_manual(t, texto):
     prev = t["status"]
     t["status"] = "buscando"
     t["manual_q"] = texto
-    STATE["current"] = "Buscando a mano: %s" % texto
+    STATE["cur_busq"] = "Buscando a mano: %s" % texto
     args = [texto, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
             "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
-    rc, out = run_sockseek(args, "busqueda manual %s" % texto, timeout=180)
+    rc, out = run_sockseek(args, "busqueda manual %s" % texto, timeout=180, rol="busqueda")
     raw = parse_results(out)
     known = {(r.get("user"), r.get("filename")) for r in t["results"]}
     base_idx = max([r["idx"] for r in t["results"]] + [-1]) + 1
@@ -742,8 +805,12 @@ def start_waiting(t, cands):
     t["status"] = "esperando cola"
     t["espera"] = {"idx": r["idx"], "user": r.get("user"), "intentos": t.get("espera", {}).get("intentos", 0),
                    "proximo": time.time() + 30}
-    t["error"] = ("Todas las fuentes tienen la cola llena: SoulDJ esperará el turno de %s y lo reintentará cada %d min "
-                  "cuando no haya otras descargas." % (r.get("user") or "?", WAIT_RETRY_S // 60))
+    if SESSION["cola"]:
+        t["error"] = ("Todas las fuentes tienen la cola llena: SoulDJ se queda en la cola de %s con la cuenta de espera "
+                      "mientras sigue buscando y descargando lo demás." % (r.get("user") or "?"))
+    else:
+        t["error"] = ("Todas las fuentes tienen la cola llena: SoulDJ esperará el turno de %s y lo reintentará cada %d min "
+                      "cuando no haya otras descargas." % (r.get("user") or "?", WAIT_RETRY_S // 60))
     if t not in WAITING:
         WAITING.append(t)
     return True
@@ -845,7 +912,7 @@ def monitor_progress(tmp, batch, done_flag):
     STATE["speed"] = 0
 
 
-def run_batch(batch=None, extra=None):
+def run_batch(batch=None, extra=None, rol="descarga"):
     """Descarga varias canciones a la vez con una sola sesión de sockseek."""
     if batch is None:
         batch = PENDING[:CFG.get("descargas_simultaneas", 3)]
@@ -861,16 +928,17 @@ def run_batch(batch=None, extra=None):
             t["status"] = "descargando"
             r["state"] = "descargando"
     names = ", ".join(t["title"] for t, _, _ in batch)
-    STATE["current"] = "Descargando %d a la vez: %s" % (len(batch), names[:120])
+    if rol != "cola":
+        STATE["cur_desc"] = "Descargando %d a la vez: %s" % (len(batch), names[:120])
     out = ""
     done_flag = {"v": False}
     esperando = all(a == "espera" for _, _, a in batch)
     interrumpido = {"si": False}
-    if esperando:
+    if esperando and rol != "cola":
         # Un intento de espera en cola no debe bloquear: si llega trabajo nuevo, se corta y se reprograma
         def vigilar():
             while not done_flag["v"]:
-                if PRIORITY or PENDING or not JOBS.empty() or STATE.get("stop"):
+                if PENDING or STATE.get("stop"):
                     interrumpido["si"] = True
                     pr = CURRENT_PROC["p"]
                     if pr:
@@ -886,11 +954,13 @@ def run_batch(batch=None, extra=None):
     try:
         rc, out = run_sockseek([lst, "--input-type", "list", "-o", tmp, "--no-skip-existing", "--no-write-index",
                                 "--concurrent-jobs", str(len(batch))] + (extra or []),
-                               "descarga x%d %s" % (len(batch), names[:40]), timeout=3600 + (WAIT_STALE_MS // 1000 if extra else 0))
+                               ("espera x%d %s" if rol == "cola" else "descarga x%d %s") % (len(batch), names[:40]),
+                               timeout=3600 + (WAIT_STALE_MS // 1000 if extra else 0), rol=rol)
     except Exception:
         log_write("excepcion", traceback.format_exc())
     done_flag["v"] = True
     mon.join(3)
+    log_batch = os.path.basename(LAST_LOG[PROC_KEY.get(rol, "p") if aux_enabled(rol) else "p"])
     for t, r, _ in batch:
         t.pop("prog", None)
         r.pop("state", None)
@@ -932,10 +1002,16 @@ def run_batch(batch=None, extra=None):
                     # sigue en la cola del usuario: se vuelve a intentar más tarde
                     esp = t.setdefault("espera", {})
                     esp["intentos"] = esp.get("intentos", 0) + 1
-                    esp["proximo"] = time.time() + WAIT_RETRY_S
+                    espera_s = 30 if rol == "cola" else WAIT_RETRY_S   # con cuenta propia de espera se vuelve a la cola enseguida
+                    esp["proximo"] = time.time() + espera_s
                     t["status"] = "esperando cola"
-                    t["error"] = ("Esperando la cola de %s (intento %d, %s). Próximo intento en %d min."
-                                  % (r.get("user") or "?", esp["intentos"], why, WAIT_RETRY_S // 60))
+                    t["log"] = log_batch
+                    if rol == "cola":
+                        t["error"] = ("En la cola de %s con la cuenta de espera (intento %d, %s). Sigue esperando."
+                                      % (r.get("user") or "?", esp["intentos"], why))
+                    else:
+                        t["error"] = ("Esperando la cola de %s (intento %d, %s). Próximo intento en %d min."
+                                      % (r.get("user") or "?", esp["intentos"], why, WAIT_RETRY_S // 60))
                     if t not in WAITING:
                         WAITING.append(t)
                     continue
@@ -948,6 +1024,7 @@ def run_batch(batch=None, extra=None):
                         lst.extend(i for i in same if i not in lst)
                 r["failed"] = why
                 t["status"] = "error"
+                t["log"] = log_batch
                 t["error"] = "Falló con %s: %s." % (r.get("user") or "?", why)
                 if auto and not STATE["stop"]:
                     queue_best(t)   # prueba con la siguiente mejor versión
@@ -1155,6 +1232,7 @@ def worker():
                 job = None
         try:
             if job is not None:
+                SEARCHING["v"] = True
                 STATE["busy"] = True
                 kind = job[0]
                 if STATE["stop"]:
@@ -1194,17 +1272,90 @@ def worker():
                         if r:
                             t["status"] = "en cola"
                             PENDING.append((t, r, False))
-            # lanza descargas cuando hay suficientes o ya no quedan búsquedas pendientes
             if STATE["stop"]:
                 PENDING.clear()
                 for t in WAITING:
                     t["status"], t["error"] = "error", "Espera en cola cancelada (pulsa ↻ para reintentar)."
                 WAITING.clear()
-            elif PENDING and (len(PENDING) >= CFG.get("descargas_simultaneas", 3) or JOBS.empty()
-                              or any(a is not True for _, _, a in PENDING)):
+        finally:
+            if job is not None and not prio:
+                JOBS.task_done()
+            SEARCHING["v"] = bool(PRIORITY) or not JOBS.empty()
+            if not SEARCHING["v"]:
+                STATE["cur_busq"] = ""
+            update_busy()
+
+
+SEARCHING = {"v": False}
+BATCH = {"running": False}
+
+
+def cuentas_info():
+    user, _ = conf_credentials()
+    if not user:
+        return {}
+    return {"busca": user[:24] + "_busca" if SESSION["dual"] else "", "cola": user[:24] + "_cola" if SESSION["cola"] else "",
+            "aviso": SESSION["aviso"], "esperando": len(WAITING) + (1 if CURRENT_PROC.get("c") else 0)}
+
+
+def estado_actual():
+    partes = [x for x in (STATE.get("cur_desc"), STATE.get("cur_busq")) if x]
+    return " · ".join(partes) or STATE.get("current", "")
+
+
+def update_busy():
+    activo = SEARCHING["v"] or bool(PENDING) or BATCH["running"] or bool(PRIORITY) or not JOBS.empty()
+    if activo:
+        STATE["busy"] = True
+    elif STATE["busy"]:
+        STATE["busy"] = False
+        STATE["current"] = STATE["cur_busq"] = STATE["cur_desc"] = ""
+        STATE["stop"] = False
+
+
+def waiter():
+    """Con la cuenta <usuario>_cola se espera turno en las colas llenas sin frenar búsquedas ni descargas."""
+    while True:
+        try:
+            due = [t for t in WAITING if t.get("espera", {}).get("proximo", 0) <= time.time()
+                   and t["status"] == "esperando cola"][:CFG.get("descargas_simultaneas", 3)] if SESSION["cola"] else []
+            if due and not STATE["stop"]:
+                batch = []
+                for t in due:
+                    WAITING.remove(t)
+                    r = next((x for x in t["results"] if x["idx"] == t["espera"]["idx"]), None)
+                    if r:
+                        batch.append((t, r, "espera"))
+                run_batch(batch, ["--max-stale-time", str(WAIT_STALE_MS), "--max-retries", "3"], rol="cola")
+            else:
+                time.sleep(1)
+        except Exception:
+            log_write("excepcion espera", traceback.format_exc())
+            time.sleep(2)
+
+
+def downloader():
+    """Descargas en paralelo a las búsquedas: en cuanto hay un tema elegido, se pone a bajar (hasta N a la vez).
+    Lo que se encuentre mientras tanto entra en el siguiente lote."""
+    while True:
+        try:
+            if STATE["stop"]:
+                PENDING.clear()
+                time.sleep(0.3)
+                continue
+            if PENDING and (SESSION["dual"] or not SEARCHING["v"] or len(PENDING) >= CFG.get("descargas_simultaneas", 3)
+                            or any(a is not True for _, _, a in PENDING)):
+                # con una sola cuenta se agrupan como antes (buscar y bajar se turnan); con dos, se lanza ya
+                if SESSION["dual"] and SEARCHING["v"] and len(PENDING) < CFG.get("descargas_simultaneas", 3):
+                    time.sleep(0.5)   # un instante por si llega otro tema y bajan juntos
+                BATCH["running"] = True
                 STATE["busy"] = True
-                run_batch()
-            elif WAITING and JOBS.empty() and not PENDING:
+                try:
+                    run_batch()
+                finally:
+                    BATCH["running"] = False
+                    STATE["cur_desc"] = ""
+            elif WAITING and not SESSION["cola"] and not PENDING and not SEARCHING["v"]:
                 due = [t for t in WAITING if t.get("espera", {}).get("proximo", 0) <= time.time()
                        and t["status"] == "esperando cola"][:CFG.get("descargas_simultaneas", 3)]
                 if due:
@@ -1214,18 +1365,27 @@ def worker():
                         r = next((x for x in t["results"] if x["idx"] == t["espera"]["idx"]), None)
                         if r:
                             batch.append((t, r, "espera"))
+                    BATCH["running"] = True
                     STATE["busy"] = True
-                    run_batch(batch, ["--max-stale-time", str(WAIT_STALE_MS), "--max-retries", "3"])
-        finally:
-            if job is not None and not prio:
-                JOBS.task_done()
-            if JOBS.empty() and not PENDING and not PRIORITY and STATE["busy"]:
-                STATE["busy"] = False
-                STATE["current"] = ""
-                STATE["stop"] = False
+                    try:
+                        run_batch(batch, ["--max-stale-time", str(WAIT_STALE_MS), "--max-retries", "3"])
+                    finally:
+                        BATCH["running"] = False
+                        STATE["cur_desc"] = ""
+                else:
+                    time.sleep(0.5)
+            else:
+                time.sleep(0.3)
+        except Exception:
+            log_write("excepcion descargas", traceback.format_exc())
+            BATCH["running"] = False
+            time.sleep(1)
+        update_busy()
 
 
 threading.Thread(target=worker, daemon=True).start()
+threading.Thread(target=downloader, daemon=True).start()
+threading.Thread(target=waiter, daemon=True).start()
 
 
 # ----------------------------------------------------------------- importar listas (Spotify, texto, CSV)
@@ -2105,6 +2265,15 @@ def json_response(h, obj, code=200):
     h.wfile.write(data)
 
 
+def text_response(h, text, code=200):
+    data = text.encode("utf-8")
+    h.send_response(code)
+    h.send_header("Content-Type", "text/plain; charset=utf-8")
+    h.send_header("Content-Length", str(len(data)))
+    h.end_headers()
+    h.wfile.write(data)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -2199,6 +2368,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _do_GET(self):
         p = urlparse(self.path).path
+        ml = re.match(r"^/log/([\w.\- ]+\.txt)$", unquote(p))
+        if ml:
+            fp = os.path.join(LOG_DIR, os.path.basename(ml.group(1)))
+            if not os.path.isfile(fp):
+                return text_response(self, "Ese log ya no existe (los logs se van borrando).", 404)
+            with open(fp, encoding="utf-8", errors="replace") as f:
+                return text_response(self, f.read())
         m = re.match(r"^/audio/(x?)(\d+)$", p)
         if m:
             if m.group(1):
@@ -2263,7 +2439,7 @@ class Handler(BaseHTTPRequestHandler):
                                                 "descargas_simultaneas": CFG.get("descargas_simultaneas", 3),
                                                 "spotify_id": CFG.get("spotify_id", ""),
                                                 "spotify_ok": bool(CFG.get("spotify_id") and CFG.get("spotify_secret"))},
-                                     "current": STATE["current"], "pendientes": JOBS.qsize() + len(PENDING),
+                                     "current": estado_actual(), "cuentas": cuentas_info(), "pendientes": JOBS.qsize() + len(PENDING),
                                      "analisis": {"cola": ANALYSIS_Q.qsize(), "actual": ANALYSIS["current"], "ok": ANALYSIS["ok"], "error": ANALYSIS["error"]},
                                      "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": STATE.get("speed", 0),
                                      "destino": CFG["carpeta_descargas"], "msg": STATE["msg"]})
@@ -2623,12 +2799,12 @@ class Handler(BaseHTTPRequestHandler):
                     t["status"] = "pendiente"
                 for r in t.get("results", []):
                     r.pop("state", None)
-            pr = CURRENT_PROC["p"]
-            if pr:
-                try:
-                    pr.kill()
-                except Exception:
-                    pass
+            for pr in list(CURRENT_PROC.values()):
+                if pr:
+                    try:
+                        pr.kill()
+                    except Exception:
+                        pass
             json_response(self, {"ok": True})
         elif p == "/api/adios":
             CLIENTS.pop(str(b.get("id", "?"))[:40], None)
@@ -2882,12 +3058,12 @@ def shutdown(reason=""):
             save_state()
     except Exception:
         pass
-    pr = CURRENT_PROC["p"]
-    if pr:
-        try:
-            pr.kill()
-        except Exception:
-            pass
+    for pr in list(CURRENT_PROC.values()):
+        if pr:
+            try:
+                pr.kill()
+            except Exception:
+                pass
     os._exit(0)
 
 

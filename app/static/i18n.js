@@ -13,6 +13,13 @@
   } catch (e) {}
 
   const EN = {
+    "(búsquedas) y": "(searches) and", "(espera en colas llenas). Soulseek las crea solas la primera vez.": "(waiting in full queues). Soulseek creates them automatically the first time.",
+    "ver log": "view log", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
+    "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
+    "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",
+    "El usuario que comparte la canción tiene su cola de subidas llena. SoulDJ se queda esperando su turno (con la cuenta de espera, si está disponible) y lo reintenta solo; mientras, sigue con el resto.": "The user sharing the song has a full upload queue. SoulDJ waits for its turn (with the waiting account, if available) and retries on its own; meanwhile it carries on with the rest.",
+    "La descarga desde ese usuario no salió bien. SoulDJ prueba automáticamente con la siguiente mejor copia.": "The download from that user failed. SoulDJ automatically tries the next best copy.",
+    "Soulseek no devolvió ningún archivo para esta búsqueda. Prueba la búsqueda manual con otro texto.": "Soulseek returned no files for this search. Try a manual search with different text.",
     // cabecera, pestañas, pie
     "SoulDJ · Descargas Soulseek": "SoulDJ · Soulseek downloads",
     "Origen de las pistas": "Track sources", "Área de descargas": "Downloads",
@@ -200,6 +207,14 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^Código (-?\d+) = Sockseek se cerró con un error\. Mira el log para ver el motivo exacto\.$/, "Code $1 = Sockseek closed with an error. Check the log for the exact reason."],
+    [/^Todas las fuentes tienen la cola llena: SoulDJ se queda en la cola de (.+) con la cuenta de espera mientras sigue buscando y descargando lo demás\.$/, "Every source has a full queue: SoulDJ stays in $1's queue with the waiting account while it keeps searching and downloading the rest."],
+    [/^En la cola de (.+) con la cuenta de espera \(intento (\d+), (.+)\)\. Sigue esperando\.$/, (m, u, n, why) => `In ${u}'s queue with the waiting account (attempt ${n}, ${tr(why)}). Still waiting.`],
+    [/^La cuenta de búsqueda (.+) no pudo entrar; se busca con tu cuenta, por turnos\.$/, "The search account $1 couldn't log in; searches use your account, taking turns."],
+    [/^La cuenta de espera (.+) no pudo entrar; las colas se esperan con tu cuenta\.$/, "The waiting account $1 couldn't log in; queues are waited on with your account."],
+    [/^Para buscar y esperar colas sin frenar las descargas, SoulDJ usa además dos cuentas con tu misma contraseña:$/, "To search and wait in queues without slowing downloads, SoulDJ also uses two accounts with your same password:"],
+    [/^Descargando (\d+) a la vez: (.*) · Buscando: (.*)$/, (m, n, a, b) => `Downloading ${n} at once: ${a} · Searching: ${b}`],
+    [/^Descargando (\d+) a la vez: (.*) · Buscando a mano: (.*)$/, (m, n, a, b) => `Downloading ${n} at once: ${a} · Manual search: ${b}`],
     [/^Versión (.+)$/, "Version $1"],
     [/^Búsqueda manual: (\d+) resultados nuevos; elige una versión marcada como manual\.$/, "Manual search: $1 new results; pick a version tagged manual."],
     [/^Búsqueda manual sin resultados para «(.+)»\.$/, "No manual search results for «$1»."],

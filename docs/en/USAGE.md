@@ -148,11 +148,27 @@ like "(Remix)", or try another name. Results are added to that same track's vers
 first; when downloaded they're saved in its folder with its name, like any other version.
 
 **Last resort: waiting in the queue.** If every remaining source only failed because the user was busy (full queue,
-stalled transfer), the track switches to **waiting in queue**: SoulDJ queues up with the best of those users and
-retries every 5 minutes, waiting up to 10 minutes per attempt, whenever nothing else is downloading. If you ask for
-something else while it waits (download, retry, manual search), the wait is cut immediately and resumed later, so it
-never blocks anything else. Better late than
-never. **■ Stop** cancels the wait.
+stalled transfer), the track switches to **waiting in queue**: SoulDJ queues up with the best of those users using the
+**waiting account** (see below) and stays there, retrying on its own, while it keeps searching and downloading
+everything else. Better late than never. **■ Stop** cancels the wait.
+
+**See what happened.** Errors carry a **view log** link that opens Sockseek's output in a small window. Hover over the
+red text to see what it means (e.g. *code 1* = Sockseek finished without success: usually nobody shares that song
+under that name; try a manual search).
+
+### Searching while downloading: the helper accounts
+
+Soulseek doesn't allow two sessions with the same account, so besides yours SoulDJ uses two accounts with your same
+password, which Soulseek creates automatically the first time:
+
+| Account | Used for |
+| --- | --- |
+| `youruser` | Downloads |
+| `youruser_busca` | Searches: as soon as a track is found it starts downloading and the next search begins |
+| `youruser_cola` | Waiting for a turn with users whose queue is full, without slowing the rest |
+
+You'll see them in the account window (👤). If one can't log in (for example because someone else owns that name),
+SoulDJ tells you and falls back to your account, taking turns, as before.
 
 ### Original version and file names
 

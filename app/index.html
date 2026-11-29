@@ -28,6 +28,9 @@
   .sp, .bar.sp { margin:0 0 14px; }
   .resume { display:none; align-items:center; gap:10px; border-color:var(--warn); margin:0 0 14px; padding:12px 16px; }
   .resume b { flex:1; }
+  .spin { display:inline-block; width:13px; height:13px; border:2px solid #2a3542; border-top-color:var(--acc); border-radius:50%;
+          animation:giro .8s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes giro { to { transform:rotate(360deg); } }
   .pbar { display:flex; height:10px; border-radius:6px; overflow:hidden; background:#232a33; border:1px solid var(--line); }
   .pbar div { height:100%; transition:width .6s; }
   .pbar .g { background:var(--ok); } .pbar .r { background:var(--err); } .pbar .b { background:var(--acc); }
@@ -547,11 +550,17 @@ async function iaComprobar(forzar){
 const PDF = { token:null, pls:[], sel:new Set() };
 function pdfAnalizar(inp){
   const f = inp.files[0]; if (!f) return;
-  $("pdf_msg").innerHTML = '<span class="pill s-buscando">leyendo el PDF…</span> puede tardar unos segundos si es grande';
   $("pdf_res").style.display = "none";
+  const t0 = Date.now();
+  const tick = () => { const s = Math.round((Date.now()-t0)/1000);
+    $("pdf_msg").innerHTML = `<span class="spin"></span>Leyendo el PDF… ${s}s <span class="muted">· ${s<15?"puede tardar unos segundos si es grande":"la primera vez también instala el lector de PDF, espera un poco más"}</span>`; };
+  tick(); const timer = setInterval(tick, 1000);
   const rd = new FileReader();
   rd.onload = async () => {
-    const r = await api("/api/pdf_analizar", {nombre:f.name, datos:rd.result});
+    let r;
+    try { r = await api("/api/pdf_analizar", {nombre:f.name, datos:rd.result}); }
+    catch(e) { r = {error: "SoulDJ no responde. ¿Está en marcha?"}; }
+    clearInterval(timer);
     inp.value = "";
     if (r.error) { $("pdf_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
     PDF.token = r.token; PDF.pls = r.playlists; PDF.sel = new Set(r.playlists.map(p=>p.i));
@@ -576,7 +585,7 @@ async function pdfCrear(){
   const idx = PDF.pls.filter(p=>PDF.sel.has(p.i)).map(p=>p.i);
   if (!idx.length) { $("pdf_msg").innerHTML = '<span class="err">Marca al menos una playlist</span>'; return; }
   const anadir = $("pdf_anadir").checked;
-  $("pdf_msg").innerHTML = '<span class="pill s-buscando">creando listas…</span>';
+  $("pdf_msg").innerHTML = '<span class="spin"></span>Creando listas' + (anadir ? " y añadiéndolas a descargas…" : "…");
   const r = await api("/api/pdf_crear", {token:PDF.token, indices:idx, anadir});
   if (r.error) { $("pdf_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
   $("pdf_msg").innerHTML = `<span class="ok">✔ ${r.archivos.length} listas creadas en la carpeta listas</span>`;

@@ -7,7 +7,7 @@ runs without a console and opens its interface in a maximized app window (Chrome
 no tabs or address bar). Without any of them it opens in your regular browser; you can also go to
 `http://127.0.0.1:8765`.
 
-**Language.** The **🌐 EN / ES** button in the header switches the interface between English and Spanish (remembered).
+**Language.** The 🇪🇸 / 🇬🇧 flags in the header switches the interface between English and Spanish (remembered).
 The first time, it follows your system language.
 
 **Quitting.** Close the window with the X: SoulDJ saves its state, stops downloads and quits a few seconds later (if
@@ -142,6 +142,11 @@ each download.
 
 Each track is tried with up to 6 different sources. If a user rejects the download (queue full, offline, file no longer
 shared…), all of that user's copies of the track are skipped and another user is tried.
+
+**🔎 Search manually.** Under the error of any track that isn't downloaded (not found, error or versions only) there's
+a blue button that opens a small search with the original text (`Artist - Title`) ready to edit: remove what's extra,
+like "(Remix)", or try another name. Results are added to that same track's versions, tagged **manual** and listed
+first; when downloaded they're saved in its folder with its name, like any other version.
 
 **Last resort: waiting in the queue.** If every remaining source only failed because the user was busy (full queue,
 stalled transfer), the track switches to **waiting in queue**: SoulDJ queues up with the best of those users and

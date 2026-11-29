@@ -229,6 +229,7 @@ Every route returns JSON. `POST` routes take JSON.
 | POST | `/api/parar` | Empties the queue and stops Sockseek |
 | POST | `/api/limpiar_completados`, `/api/mostrar_ocultos` | Hide or show downloaded tracks |
 | POST | `/api/buscar_libre`, `/api/borrar_libre` | Manual search |
+| POST | `/api/buscar_manual` | `{id, texto}` manual search for one track; results are added to its versions with `manual=True` and a "manual\|…" `vkey` |
 | POST | `/api/valorar` | `{id, estrellas}` saves the rating in the app and the file |
 | POST | `/api/analizar` | Queues BPM/key analysis |
 | POST | `/api/config` | Changes folder, subfolders, bitrate, simultaneous downloads, Spotify keys, Claude path |

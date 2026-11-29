@@ -149,7 +149,11 @@
     "Subcarpetas por año": "Subfolders by year", "Bitrate mín.": "Min. bitrate", "Simultáneas": "Simultaneous",
     "— Sin reproducir —": "— Nothing playing —", "Pulsa ▶ en un tema descargado": "Click ▶ on a downloaded track",
     "⬇ Descargar originales": "⬇ Download originals", "🔎 Solo buscar versiones": "🔎 Only search versions", "↻ Reintentar fallidas": "↻ Retry failed",
-    "🧹 Limpiar completados": "🧹 Clear completed", "Descargando…": "Downloading…", "✔ Proceso terminado": "✔ All done",
+    "🧹 Limpiar completados": "🧹 Clear completed", "🔎 Buscar a mano": "🔎 Search manually", "manual": "manual", "🔎 Buscar": "🔎 Search",
+    "Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones": "Search this track manually with any text; results are added to its versions",
+    "Edita la búsqueda: quita palabras que sobren (p. ej. «(Remix)»), prueba otro nombre del artista o solo el título. Los resultados se añaden a las versiones de este tema marcados como": "Edit the search: remove extra words (e.g. \"(Remix)\"), try another artist name or just the title. Results are added to this track's versions tagged as",
+    "y, al descargarlos, se guardan en su misma carpeta con su nombre.": "and, when downloaded, are saved in the same folder with its name.",
+    "Escribe qué buscar": "Type what to search for", "Descargando…": "Downloading…", "✔ Proceso terminado": "✔ All done",
     "Se están descargando los temas; el botón vuelve a azul cuando haya temas nuevos": "Tracks are downloading; the button turns blue again when there are new tracks",
     "No quedan temas por descargar": "Nothing left to download", "Busca y descarga la mejor versión original de los temas marcados (o de todos)": "Searches and downloads the best original version of the ticked tracks (or all of them)", "👁 Mostrar lista completa": "👁 Show full list",
     "Abrir música de tu equipo: elige un tema y se reproduce junto con el resto de su carpeta": "Open music from your computer: pick a track and it plays along with the rest of its folder",
@@ -197,6 +201,9 @@
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
     [/^Versión (.+)$/, "Version $1"],
+    [/^Búsqueda manual: (\d+) resultados nuevos; elige una versión marcada como manual\.$/, "Manual search: $1 new results; pick a version tagged manual."],
+    [/^Búsqueda manual sin resultados para «(.+)»\.$/, "No manual search results for «$1»."],
+    [/^Buscando a mano: (.*)$/, "Searching manually: $1"],
     [/^\((\d+) marcados\)$/, "($1 ticked)"],
     [/^✔ Petición creada: (.+)$/, "✔ Request created: $1"],
     [/^› Creando petición(\.*\s*)$/, "› Creating request$1"],
@@ -322,7 +329,7 @@
   window.I18N = {
     get lang() { return lang; },
     t: tr,
-    set(l) { try { localStorage.setItem(KEY, l); } catch (e) {} location.reload(); },
+    set(l) { if (l === lang) return; try { localStorage.setItem(KEY, l); } catch (e) {} location.reload(); },
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

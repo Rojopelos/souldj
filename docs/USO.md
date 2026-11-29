@@ -7,7 +7,7 @@ SoulDJ funciona sin consola y abre la interfaz en una ventana de aplicación max
 `--app`, sin pestañas ni barra de direcciones). Si no tienes ninguno, se abre en tu navegador normal; también puedes
 entrar en `http://127.0.0.1:8765`.
 
-**Idioma.** El botón **🌐 EN / ES** de la cabecera cambia la interfaz entre español e inglés (se recuerda). La
+**Idioma.** Las banderas 🇪🇸 / 🇬🇧 de la cabecera cambia la interfaz entre español e inglés (se recuerda). La
 primera vez se elige según el idioma del sistema.
 
 **Salir.** Cierra la ventana con la X: SoulDJ guarda el estado, para las descargas y se
@@ -142,6 +142,12 @@ terminar cada descarga.
 
 Cada tema se intenta con hasta 6 fuentes distintas. Si un usuario rechaza la descarga (cola llena, desconectado,
 archivo ya no compartido…), se saltan todas sus copias de ese tema y se prueba con otro usuario.
+
+**🔎 Buscar a mano.** Bajo el error de cualquier tema sin descargar (no encontrado, error o solo versiones) aparece
+un botón azul que abre una pequeña búsqueda con el texto original (`Artista - Título`) listo para editar: quita lo
+que sobre, como «(Remix)», o prueba otro nombre. Los resultados se añaden a las versiones de ese mismo tema,
+marcados como **manual** y los primeros de la lista; al descargarlos se guardan en su carpeta con su nombre, como
+cualquier otra versión.
 
 **Último recurso: esperar en la cola.** Si todas las fuentes que quedan solo fallaron porque el usuario estaba
 ocupado (cola llena, descarga parada), el tema pasa a **esperando cola**: SoulDJ se pone a la cola del mejor de esos

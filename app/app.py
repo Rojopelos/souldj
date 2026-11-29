@@ -659,6 +659,42 @@ def do_search(t):
         t["status"] = "encontrado"
 
 
+def do_search_manual(t, texto):
+    """Búsqueda manual para un tema de una lista: los resultados se añaden a sus versiones, marcados como manual."""
+    prev = t["status"]
+    t["status"] = "buscando"
+    t["manual_q"] = texto
+    STATE["current"] = "Buscando a mano: %s" % texto
+    args = [texto, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
+            "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
+    rc, out = run_sockseek(args, "busqueda manual %s" % texto, timeout=180)
+    raw = parse_results(out)
+    known = {(r.get("user"), r.get("filename")) for r in t["results"]}
+    base_idx = max([r["idx"] for r in t["results"]] + [-1]) + 1
+    added = 0
+    for i, r in enumerate(raw):
+        ext = os.path.splitext(r["filename"])[1].lower()
+        if ext not in AUDIO_EXT or (r.get("username") or r.get("user"), r["filename"]) in known:
+            continue
+        if r["bitrate"] and ext not in LOSSLESS and r["bitrate"] < CFG["bitrate_minimo"]:
+            continue
+        bn = os.path.basename(r["filename"].replace("\\", "/"))
+        cat = classify(bn, t["title"])
+        r.update({"idx": base_idx + added, "ext": ext, "cat": cat, "label": CAT_LABEL.get(cat, cat), "version": version_text(bn),
+                  "vkey": "manual|" + version_key(cat, bn, t["title"]), "base": bn, "order": 1000 + i, "art": 0,
+                  "requested": False, "manual": True})
+        t["results"].append(r)
+        added += 1
+    if added:
+        t["status"] = "descargado" if t.get("final") else "encontrado"
+        t["error"] = "" if not t.get("final") else t.get("error", "")
+        if not t.get("final"):
+            t["error"] = "Búsqueda manual: %d resultados nuevos; elige una versión marcada como manual." % added
+    else:
+        t["status"] = prev if prev != "buscando" else "no encontrado"
+        t["error"] = "Búsqueda manual sin resultados para «%s»." % texto
+
+
 def best_original(t):
     req = requested_version(t["title"])
     pref = "." + CFG["formato_preferido"].lower()
@@ -1007,6 +1043,15 @@ def worker():
                                 t["status"], t["error"] = "error", str(e)[:300]
                         else:
                             process(t, auto)
+                elif kind == "manual":
+                    _, tid, texto = job
+                    t = find_track(tid)
+                    if t:
+                        try:
+                            do_search_manual(t, texto)
+                        except Exception as e:
+                            t["status"], t["error"] = "error", str(e)[:300]
+                        save_state()
                 elif kind == "pick_group":
                     _, tid, vkey = job
                     t = find_track(tid)
@@ -2261,6 +2306,16 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(REQ_DIR, fichero), "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=2)
             json_response(self, {"ok": True, "archivo": d["archivo_lista"], "fichero": fichero})
+        elif p == "/api/buscar_manual":
+            texto = (b.get("texto") or "").strip()
+            t = find_track(int(b.get("id", -1)))
+            if not t or not texto:
+                return json_response(self, {"error": "Escribe qué buscar"})
+            t["status"], t["error"] = "en cola", ""
+            STATE["stop"] = False
+            STATE["busy"] = True
+            JOBS.put(("manual", t["id"], texto))
+            json_response(self, {"ok": True})
         elif p == "/api/buscar_libre":
             q = (b.get("texto") or "").strip()
             if not q:

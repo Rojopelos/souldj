@@ -44,6 +44,14 @@
   button.ok-btn { background:var(--ok); border-color:var(--ok); color:#06210f; font-weight:600; }
   button.ok-btn:disabled { background:#1f262f; border-color:var(--line); color:var(--muted); font-weight:400; cursor:not-allowed; }
   .pctrl .pbtn { flex-shrink:0; }
+  button.manualbtn { margin-top:6px; background:rgba(79,179,255,.12); border-color:var(--acc); color:var(--acc); }
+  button.manualbtn:hover { background:var(--acc); color:#08121c; }
+  .tagmanual { display:inline-block; margin-left:6px; font-size:11px; padding:1px 7px; border-radius:10px; border:1px solid var(--acc); color:var(--acc); }
+  .langsel { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .langsel button { border:none; border-radius:0; padding:5px 8px; background:transparent; opacity:.45; display:inline-flex; align-items:center; }
+  .langsel button svg { border-radius:2px; display:block; }
+  .langsel button.on { opacity:1; background:#26303b; }
+  .langsel button:hover { opacity:1; }
   .spin { display:inline-block; width:13px; height:13px; border:2px solid #2a3542; border-top-color:var(--acc); border-radius:50%;
           animation:giro .8s linear infinite; vertical-align:-2px; margin-right:6px; }
   @keyframes giro { to { transform:rotate(360deg); } }
@@ -143,7 +151,7 @@
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><button class="small" id="btn_lang" onclick="I18N.set(I18N.lang==='en'?'es':'en')" title="Idioma / Language">🌐 EN</button></div>
+  <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="langsel" title="Idioma / Language"><button class="small" data-lang="es" onclick="I18N.set('es')" title="Español"><svg viewBox="0 0 30 20" width="22" height="15" aria-hidden="true"><rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/></svg></button><button class="small" data-lang="en" onclick="I18N.set('en')" title="English"><svg viewBox="0 0 60 30" width="22" height="15" aria-hidden="true"><clipPath id="ukc"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="ukt"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#ukc)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg></button></span></div>
 </header>
 <div id="info_modal" class="modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('info_modal')">
   <div class="card" style="width:500px; max-width:92vw">
@@ -169,6 +177,15 @@
     <div style="display:flex; align-items:baseline; gap:10px; margin:12px 0 4px"><span class="muted">Importe sugerido</span><b style="font-size:22px" id="donar_sugerido">10 €</b></div>
     <p class="muted" style="font-size:12px; margin:0 0 12px">Se abre mi página de Buy Me a Coffee, donde eliges el importe y pagas con tarjeta, Apple Pay o Google Pay.</p>
     <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('donar_modal')">Ahora no</button><button class="small primary" onclick="donar()">☕ Invítame a un café</button></div>
+  </div>
+</div>
+<div id="manual_modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('manual_modal')">
+  <div class="card" style="width:560px; max-width:94vw">
+    <h2 style="font-size:18px">🔎 Buscar a mano</h2>
+    <p class="muted" style="margin-top:0" id="mn_info"></p>
+    <input type="text" id="mn_q" onkeydown="if(event.key==='Enter')buscarManual()">
+    <p class="muted" style="font-size:12px">Edita la búsqueda: quita palabras que sobren (p. ej. «(Remix)»), prueba otro nombre del artista o solo el título. Los resultados se añaden a las versiones de este tema marcados como <span class="tagmanual">manual</span> y, al descargarlos, se guardan en su misma carpeta con su nombre.</p>
+    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('manual_modal')">Cancelar</button><button class="primary" onclick="buscarManual()">🔎 Buscar</button></div>
   </div>
 </div>
 <div id="claude_login" style="display:none; position:fixed; inset:0; z-index:51; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
@@ -818,6 +835,21 @@ async function cargar(){
   mostrarNuevos(r.ids||[]);
   $("status").textContent = r.aviso || `«${nombre.replace(/\.csv$/i,"")}» añadida a descargas · ${S.listas.length} ${S.listas.length===1?"lista":"listas"}`;
 }
+let MANUAL_ID = null;
+function abrirManual(id){
+  const t = S.tracks.find(x => x.id === id); if (!t) return;
+  MANUAL_ID = id;
+  $("mn_info").textContent = `${t.artist ? t.artist + " - " : ""}${t.title}${t.lista ? " · 📂 " + t.lista.replace(/\.csv$/i,"") : ""}`;
+  $("mn_q").value = t.manual_q || (t.artist ? `${t.artist} - ${t.title}` : t.title);
+  $("manual_modal").style.display = "flex";
+  setTimeout(() => { $("mn_q").focus(); $("mn_q").select(); }, 50);
+}
+async function buscarManual(){
+  const q = $("mn_q").value.trim(); if (!q || MANUAL_ID == null) return;
+  const r = await api("/api/buscar_manual", {id:MANUAL_ID, texto:q});
+  if (r.error) { $("mn_info").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  cerrarModal("manual_modal"); open.add(MANUAL_ID); refresh();
+}
 function mostrarNuevos(ids){
   // vista de todas las listas, sin filtros, y foco en la primera línea añadida
   $("flista").value = ""; $("fano").value = ""; saveUI("fano", "");
@@ -894,10 +926,11 @@ function groupsOf(t){
     const cnt = {}; for (const r of x.items){ const n = r.base.replace(/^[\d\s.\-_A]{1,8}(?=[A-Za-z])/,"").replace(/\s*\[www[^\]]*\]/i,""); cnt[n]=(cnt[n]||0)+1; }
     x.sample = Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0];
     x.users = new Set(x.items.map(r=>r.user)).size;
+    x.manual = x.key.startsWith("manual|");
     x.maxbr = Math.max(0, ...x.items.map(r=>r.bitrate||0));
     x.exts = [...new Set(x.items.map(r=>r.ext))].join(", ");
   }
-  arr.sort((a,b)=> (b.requested-a.requested) || ((ORDER[a.cat]??5)-(ORDER[b.cat]??5)) || (b.items.length-a.items.length));
+  arr.sort((a,b)=> (b.manual-a.manual) || (b.requested-a.requested) || ((ORDER[a.cat]??5)-(ORDER[b.cat]??5)) || (b.items.length-a.items.length));
   return arr;
 }
 function groupAction(t, g){
@@ -1005,7 +1038,7 @@ function versionsHTML(t, cols){
   return `<tr class="versions"><td colspan="${cols}"><div class="vlist">` + groups.map(g=>{
     const gid = t.id+"::"+g.key, isBest = bestR && (bestR.vkey||bestR.cat+"|")===g.key;
     let html = `<div class="vrow ${isBest?"best":""}">
-      <span><span class="cat cat-${g.cat}">${esc(g.label)}</span>${g.requested?' <span class="req">pedida</span>':""}</span>
+      <span><span class="cat cat-${g.cat}">${esc(g.label)}</span>${g.manual?'<span class="tagmanual">manual</span>':""}${g.requested?' <span class="req">pedida</span>':""}</span>
       <span class="fn">${esc(g.sample)}</span>
       <span class="muted" title="${g.items.length} copias compartidas por ${g.users} usuarios">${g.users} ${g.users===1?"fuente":"fuentes"}</span>
       <span class="muted">${g.maxbr?g.maxbr+" kbps":""} ${esc(g.exts)}${g.failed?`<div class="err">${g.failed} fallos</div>`:""}</span>
@@ -1036,7 +1069,11 @@ function starsHTML(t){
 }
 async function valorar(id, n){ const t = findAny(id); if (t) t.rating = n; render(); const r = await api("/api/valorar",{id, estrellas:n}); if (r.error) $("status").textContent = "Valoración guardada en la app, pero no en el archivo: "+r.error; }
 async function analizar(){ const r = await api("/api/analizar",{}); $("status").textContent = r.libs===false ? r.error : `${r.n} temas en cola para analizar BPM y tono`; refresh(); }
-function statusHTML(t){ return `<span class="pill s-${t.status.replace(/ /g,"_")}">${esc(t.status)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?`<div class="err">${esc(t.error)}</div>`:""}`; }
+function statusHTML(t){
+  const manual = !t.free && !t.final && ["error","no encontrado","solo versiones","encontrado"].includes(t.status) && (t.error || t.status!=="encontrado");
+  return `<span class="pill s-${t.status.replace(/ /g,"_")}">${esc(t.status)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?`<div class="${t.error.startsWith("Búsqueda manual:")?"muted":"err"}">${esc(t.error)}</div>`:""}`
+    + (manual ? `<button class="small manualbtn" onclick="abrirManual(${t.id})" title="Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones">🔎 Buscar a mano</button>` : "");
+}
 function versBtn(t){
   const n = t.results.length; if (!n) return "";
   const g = groupsOf(t), alt = g.filter(x=>!(x.cat in ORDER)).length;
@@ -1105,7 +1142,7 @@ async function refresh(){
   const a = document.activeElement;
   if (!a || a.type==="checkbox" || !["INPUT","TEXTAREA","SELECT"].includes(a.tagName)) render();
 }
-$("btn_lang").textContent = I18N.lang === "en" ? "🌐 ES" : "🌐 EN";
+document.querySelectorAll(".langsel button").forEach(b => b.classList.toggle("on", b.dataset.lang === I18N.lang));
 function poll(){ refresh().finally(()=>setTimeout(poll, S.busy?1500:4000)); }
 init();
 </script>

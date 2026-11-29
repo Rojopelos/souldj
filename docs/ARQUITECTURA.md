@@ -232,6 +232,7 @@ Todas las rutas devuelven JSON. Las `POST` reciben JSON.
 | POST | `/api/parar` | Vacía la cola y detiene Sockseek |
 | POST | `/api/limpiar_completados`, `/api/mostrar_ocultos` | Ocultar o mostrar lo descargado |
 | POST | `/api/buscar_libre`, `/api/borrar_libre` | Búsqueda manual |
+| POST | `/api/buscar_manual` | `{id, texto}` busca a mano para un tema; los resultados se añaden a sus versiones con `manual=True` y `vkey` «manual\|…» |
 | POST | `/api/valorar` | `{id, estrellas}` guarda la valoración en la app y en el archivo |
 | POST | `/api/analizar` | Pone en cola el análisis BPM/tono |
 | POST | `/api/config` | Cambia carpeta, subcarpetas, bitrate, simultáneas, claves de Spotify |

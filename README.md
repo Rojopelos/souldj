@@ -28,7 +28,7 @@ Debajo usa [Sockseek](https://github.com/fiso64/sockseek) como motor de Soulseek
 | **Linux x64** | **[SoulDJ-Linux-x64.tar.gz](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz)** — descomprime y ejecuta `./SoulDJ` |
 
 No necesita Python: SoulDJ ya incluye Sockseek y el análisis de BPM/tono. La primera vez te pedirá tu cuenta de
-Soulseek (o te genera una nueva). La interfaz está en **español e inglés** (botón 🌐).
+Soulseek (o te genera una nueva). La interfaz está en **español e inglés** (banderas 🇪🇸 / 🇬🇧 de la cabecera).
 
 Si Windows muestra SmartScreen («Windows protegió su PC»), pulsa *Más información → Ejecutar de todas formas*: el
 instalador no está firmado con un certificado de pago.

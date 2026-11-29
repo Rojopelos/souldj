@@ -28,7 +28,7 @@ uses [Claude Code](https://code.claude.com) with the bundled skill.
 | **Linux x64** | **[SoulDJ-Linux-x64.tar.gz](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz)** — extract and run `./SoulDJ` |
 
 No Python needed: SoulDJ already bundles Sockseek and the BPM/key analysis. The first time it asks for your Soulseek
-account (or generates a new one). The interface is available in **English and Spanish** (🌐 button).
+account (or generates a new one). The interface is available in **English and Spanish** (🇪🇸 / 🇬🇧 flags in the header).
 
 If Windows shows SmartScreen ("Windows protected your PC"), click *More info → Run anyway*: the installer isn't signed
 with a paid certificate.

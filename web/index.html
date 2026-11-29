@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoulDJ · De la playlist a tu carpeta de DJ, sin perder la tarde</title>
+<meta name="description" content="SoulDJ convierte una playlist de Spotify, una lista de éxitos o un PDF en una carpeta de música limpia para Rekordbox: busca en Soulseek, agrupa versiones, baja la original a 320 kbps, renombra y analiza BPM y tono. Gratis para Windows, macOS y Linux.">
+<meta property="og:title" content="SoulDJ · Descargas de Soulseek pensadas para DJs">
+<meta property="og:description" content="De la playlist a tu carpeta de Rekordbox: versiones agrupadas, original a 320 kbps, nombres limpios, BPM y tono. Gratis.">
+<meta property="og:image" content="https://rojopelos.github.io/souldj/img/og.png">
+<meta property="og:url" content="https://rojopelos.github.io/souldj/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0a0d11; --bg2:#10151b; --panel:#141a21; --line:#232c37; --text:#e8ecf1; --muted:#8a95a4; --acc:#4fb3ff; --ok:#3fd07a; --warn:#f5c542; --err:#ff6b6b; --pink:#ff5fa2; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:var(--acc); text-decoration:none; } a:hover { text-decoration:underline; }
+  h1, h2, h3 { font-family:"Space Grotesk", Inter, sans-serif; letter-spacing:-.02em; margin:0; }
+  .wrap { max-width:1160px; margin:0 auto; padding:0 24px; }
+  .mono { font-family:"JetBrains Mono", ui-monospace, monospace; }
+  /* nav */
+  nav { position:sticky; top:0; z-index:10; background:rgba(10,13,17,.82); backdrop-filter:blur(10px); border-bottom:1px solid rgba(35,44,55,.6); }
+  nav .wrap { display:flex; align-items:center; gap:28px; height:64px; }
+  .logo { font:700 24px "Space Grotesk", sans-serif; color:var(--text); letter-spacing:-.03em; }
+  .logo span { color:var(--acc); }
+  nav .links { display:flex; gap:22px; margin-left:auto; font-size:14px; }
+  nav .links a { color:var(--muted); } nav .links a:hover { color:var(--text); text-decoration:none; }
+  .lang { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .lang button { background:none; border:0; color:var(--muted); padding:5px 10px; font:600 12px Inter; cursor:pointer; }
+  .lang button.on { background:var(--acc); color:#06121d; }
+  /* buttons */
+  .btn { display:inline-flex; align-items:center; gap:10px; padding:13px 22px; border-radius:12px; font-weight:600; font-size:15px; border:1px solid var(--line); color:var(--text); background:var(--panel); transition:transform .15s, box-shadow .15s; }
+  .btn:hover { text-decoration:none; transform:translateY(-1px); }
+  .btn.primary { background:var(--acc); color:#06121d; border-color:var(--acc); box-shadow:0 8px 30px rgba(79,179,255,.28); }
+  .btn.primary:hover { box-shadow:0 10px 36px rgba(79,179,255,.42); }
+  .btn small { font-weight:500; opacity:.75; }
+  /* hero */
+  .hero { position:relative; padding:84px 0 40px; overflow:hidden; }
+  .hero::before { content:""; position:absolute; inset:-200px -100px auto; height:700px; background:radial-gradient(600px 300px at 30% 30%, rgba(79,179,255,.18), transparent 70%), radial-gradient(500px 260px at 80% 10%, rgba(255,95,162,.10), transparent 70%); pointer-events:none; }
+  .eyebrow { display:inline-flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:5px 12px; background:rgba(20,26,33,.6); }
+  .eyebrow b { color:var(--ok); font-weight:600; }
+  .hero h1 { font-size:clamp(38px, 6vw, 68px); line-height:1.02; margin:22px 0 18px; max-width:880px; }
+  .hero h1 em { font-style:normal; color:var(--acc); }
+  .hero p.lead { font-size:19px; color:#b9c3cf; max-width:690px; margin:0 0 30px; }
+  .ctas { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .meta { margin-top:18px; font-size:13px; color:var(--muted); display:flex; gap:18px; flex-wrap:wrap; }
+  .meta span::before { content:"✓ "; color:var(--ok); }
+  .shot { margin-top:56px; position:relative; }
+  .shot img { width:100%; border-radius:14px; border:1px solid var(--line); box-shadow:0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(79,179,255,.08); display:block; }
+  .shot::after { content:""; position:absolute; left:8%; right:8%; bottom:-30px; height:60px; background:radial-gradient(closest-side, rgba(79,179,255,.25), transparent); filter:blur(20px); z-index:-1; }
+  /* flow */
+  section { padding:90px 0; }
+  .kicker { font:500 13px "JetBrains Mono", monospace; color:var(--acc); text-transform:uppercase; letter-spacing:.12em; }
+  h2 { font-size:clamp(28px, 4vw, 42px); margin:10px 0 14px; }
+  .sub { color:var(--muted); max-width:640px; margin:0 0 44px; font-size:17px; }
+  .flow { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; counter-reset:paso; }
+  .step { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; position:relative; }
+  .step::before { counter-increment:paso; content:"0" counter(paso); font:500 13px "JetBrains Mono", monospace; color:var(--acc); }
+  .step h3 { font-size:19px; margin:10px 0 6px; }
+  .step p { margin:0; color:var(--muted); font-size:14.5px; }
+  .step .tags { margin-top:12px; display:flex; flex-wrap:wrap; gap:6px; }
+  .tag { font-size:11.5px; padding:2px 8px; border-radius:6px; background:#1c242e; color:#b9c3cf; }
+  .tag.g { background:#173528; color:var(--ok); } .tag.b { background:#13283a; color:var(--acc); } .tag.p { background:#2c1a3a; color:#c792ea; }
+  /* features */
+  .feat { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
+  .card { background:linear-gradient(180deg, #151c24, #11171d); border:1px solid var(--line); border-radius:14px; padding:24px; }
+  .card .ico { font-size:24px; }
+  .card h3 { font-size:18px; margin:12px 0 6px; }
+  .card p { margin:0; color:var(--muted); font-size:14.5px; }
+  .card code { font:500 12.5px "JetBrains Mono", monospace; background:#0d1218; border:1px solid var(--line); border-radius:6px; padding:1px 6px; color:#cfd8e3; }
+  /* gallery */
+  .gal { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  .gal figure { margin:0; }
+  .gal img { width:100%; border-radius:12px; border:1px solid var(--line); display:block; cursor:zoom-in; }
+  .gal figcaption { color:var(--muted); font-size:14px; margin-top:10px; }
+  .gal figcaption b { color:var(--text); font-weight:600; }
+  /* download */
+  #descargar { background:linear-gradient(180deg, transparent, rgba(79,179,255,.05) 40%, transparent); }
+  .dl { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
+  .os { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px; display:flex; flex-direction:column; gap:12px; }
+  .os.mine { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset, 0 12px 40px rgba(79,179,255,.12); }
+  .os h3 { font-size:22px; display:flex; align-items:center; gap:10px; }
+  .os .file { font:500 13px "JetBrains Mono", monospace; color:var(--muted); }
+  .os p { margin:0; font-size:14px; color:var(--muted); flex:1; }
+  .os .btn { justify-content:center; }
+  .note { margin-top:22px; font-size:14px; color:var(--muted); }
+  /* faq */
+  .faq { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 20px; }
+  summary { cursor:pointer; font-weight:600; list-style:none; display:flex; justify-content:space-between; gap:12px; }
+  summary::after { content:"+"; color:var(--acc); font-size:20px; line-height:1; }
+  details[open] summary::after { content:"–"; }
+  details p { color:var(--muted); font-size:14.5px; margin:10px 0 0; }
+  /* support */
+  .support { display:flex; align-items:center; justify-content:space-between; gap:24px; background:linear-gradient(120deg, #1a1f12, #141a21 60%); border:1px solid #3a3a1c; border-radius:18px; padding:34px; }
+  .support h2 { font-size:30px; margin:0 0 6px; }
+  .support p { margin:0; color:var(--muted); }
+  .btn.coffee { background:var(--warn); color:#1b1500; border-color:var(--warn); }
+  footer { border-top:1px solid var(--line); padding:34px 0 50px; color:var(--muted); font-size:13px; }
+  footer .wrap { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+  .lightbox { position:fixed; inset:0; background:rgba(5,8,12,.92); display:none; align-items:center; justify-content:center; z-index:50; padding:24px; cursor:zoom-out; }
+  .lightbox img { max-width:100%; max-height:100%; border-radius:12px; }
+  @media (max-width:900px) {
+    nav .links { display:none; } .lang { margin-left:auto; }
+    .flow, .feat, .dl { grid-template-columns:1fr 1fr; } .gal, .faq { grid-template-columns:1fr; }
+    .support { flex-direction:column; align-items:flex-start; }
+  }
+  @media (max-width:560px) { .flow, .feat, .dl { grid-template-columns:1fr; } section { padding:64px 0; } .hero { padding-top:56px; } }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#"><span>Soul</span>DJ</a>
+    <div class="links">
+      <a href="#como" data-en="How it works">Cómo funciona</a>
+      <a href="#funciones" data-en="Features">Funciones</a>
+      <a href="#capturas" data-en="Screenshots">Capturas</a>
+      <a href="#faq" data-en="FAQ">Preguntas</a>
+      <a href="https://github.com/Rojopelos/souldj">GitHub</a>
+    </div>
+    <div class="lang"><button data-l="es" class="on">ES</button><button data-l="en">EN</button></div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="eyebrow"><b>●</b> <span data-en="Free · Windows, macOS and Linux · version 1.4">Gratis · Windows, macOS y Linux · versión 1.4</span></span>
+    <h1 data-en="From the playlist to your <em>DJ folder</em>, without losing the afternoon.">De la playlist a tu <em>carpeta de DJ</em>, sin perder la tarde.</h1>
+    <p class="lead" data-en="SoulDJ takes a Spotify playlist, an AI-built chart or an old PDF, searches every track on Soulseek, downloads the original version at 320&nbsp;kbps or better, names it properly and writes BPM and key. Ready for Rekordbox.">SoulDJ coge una playlist de Spotify, una lista de éxitos hecha con IA o un PDF antiguo, busca cada tema en Soulseek, descarga la versión original a 320&nbsp;kbps o más, la nombra bien y le escribe BPM y tono. Lista para Rekordbox.</p>
+    <div class="ctas">
+      <a class="btn primary" id="cta" href="#descargar">⬇ <span data-en="Download SoulDJ">Descargar SoulDJ</span> <small id="cta_os"></small></a>
+      <a class="btn" href="https://github.com/Rojopelos/souldj">★ <span data-en="See it on GitHub">Ver en GitHub</span></a>
+    </div>
+    <div class="meta"><span data-en="No Python or installs">Sin Python ni instalaciones</span><span data-en="Spanish and English">Español e inglés</span><span data-en="Runs on your computer">Funciona en tu ordenador</span></div>
+    <div class="shot"><img src="img/descargas.png" data-en-src="img/en/descargas.png" alt="Área de descargas de SoulDJ: lista con progreso, BPM, tono, estrellas y reproductor" data-en-alt="SoulDJ download area: list with progress, BPM, key, stars and player"></div>
+  </div>
+</header>
+
+<section id="como">
+  <div class="wrap">
+    <div class="kicker" data-en="How it works">Cómo funciona</div>
+    <h2 data-en="Four steps, zero copy-paste">Cuatro pasos, cero copiar y pegar</h2>
+    <p class="sub" data-en="Forget searching track by track, comparing files and renaming by hand. You choose the list; SoulDJ does the rest.">Olvídate de buscar tema a tema, comparar archivos y renombrar a mano. Tú eliges la lista; SoulDJ hace el resto.</p>
+    <div class="flow">
+      <div class="step"><h3 data-en="Bring a list">Trae una lista</h3><p data-en="One click reads the playlist open in your browser. Or paste text, load a CSV or rescue playlists from a PDF.">Un clic lee la playlist abierta en tu navegador. O pega texto, carga un CSV o recupera playlists desde un PDF.</p>
+        <div class="tags"><span class="tag">Spotify</span><span class="tag">Beatport</span><span class="tag">Apple Music</span><span class="tag">YouTube Music</span><span class="tag">PDF</span><span class="tag p" data-en="AI">IA</span></div></div>
+      <div class="step"><h3 data-en="It searches and groups">Busca y agrupa</h3><p data-en="Every track is searched on Soulseek and the results are grouped by version: you see what exists, not 80 copies of the same file.">Cada tema se busca en Soulseek y los resultados se agrupan por versión: ves lo que hay, no 80 copias del mismo archivo.</p>
+        <div class="tags"><span class="tag g">Extended</span><span class="tag g">Original</span><span class="tag">Radio Edit</span><span class="tag p">Remix</span></div></div>
+      <div class="step"><h3 data-en="It downloads the right one">Baja la buena</h3><p data-en="It chooses the original version on its own (Extended first) at 320 kbps or lossless, and if a source fails it tries the next one.">Elige sola la versión original (primero la Extended) a 320 kbps o sin pérdida, y si una fuente falla prueba con la siguiente.</p>
+        <div class="tags"><span class="tag b">320 kbps+</span><span class="tag b">FLAC / WAV</span><span class="tag" data-en="parallel">en paralelo</span></div></div>
+      <div class="step"><h3 data-en="Ready to mix">Lista para pinchar</h3><p data-en="Clean names, folder per list, BPM and key (Camelot) and your stars written into the tags.">Nombres limpios, carpeta por lista, BPM y tono (Camelot) y tus estrellas escritos en las etiquetas.</p>
+        <div class="tags"><span class="tag mono">Artista - Título (Ext Mix).mp3</span><span class="tag g">8A · 124</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="funciones" style="padding-top:20px">
+  <div class="wrap">
+    <div class="kicker" data-en="Features">Funciones</div>
+    <h2 data-en="Made by a DJ, for DJs">Hecho por un DJ, para DJs</h2>
+    <p class="sub" data-en="Twenty years behind the decks summed up in one app: whatever slowed down digging, SoulDJ does it for you.">Veinte años detrás de los platos resumidos en una app: lo que hacía lenta la búsqueda de música, SoulDJ lo hace por ti.</p>
+    <div class="feat">
+      <div class="card"><div class="ico">🎚️</div><h3 data-en="Grouped versions">Versiones agrupadas</h3><p data-en="Extended, original, radio edit, remixes, acapellas… each one with its sources, quality and failures. Want another? One click.">Extended, original, radio edit, remixes, acapellas… cada una con sus fuentes, calidad y fallos. ¿Quieres otra? Un clic.</p></div>
+      <div class="card"><div class="ico">🏷️</div><h3 data-en="Clean names">Nombres limpios</h3><p data-en="Goodbye «03-dj_x-track_name_(www.site.ru).mp3». Everything ends up as <code>Artist - Title</code>, with the version only when it isn't the original.">Adiós a «03-dj_x-tema_(www.site.ru).mp3». Todo queda como <code>Artista - Título</code>, con la versión solo si no es la original.</p></div>
+      <div class="card"><div class="ico">🎹</div><h3 data-en="BPM, key and stars">BPM, tono y estrellas</h3><p data-en="Automatic analysis with Camelot key, written into the tags so Rekordbox, Serato or Traktor read it straight away.">Análisis automático con tono en Camelot, escrito en las etiquetas para que Rekordbox, Serato o Traktor lo lean al momento.</p></div>
+      <div class="card"><div class="ico">🎧</div><h3 data-en="Playlists from 9 services">Playlists de 9 servicios</h3><p data-en="A browser bookmark reads the open playlist on Spotify, Amazon, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport or Billboard. No API, no premium.">Un marcador del navegador lee la playlist abierta en Spotify, Amazon, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport o Billboard. Sin API ni premium.</p></div>
+      <div class="card"><div class="ico">🤖</div><h3 data-en="Hit lists with AI">Listas de éxitos con IA</h3><p data-en="«Top 20 tech house per year 2015–2025»: Claude researches the official charts and builds the list for you to download.">«Top 20 de tech house por año 2015–2025»: Claude investiga los tops oficiales y te prepara la lista para descargar.</p></div>
+      <div class="card"><div class="ico">📄</div><h3 data-en="Rescue lost playlists">Recupera playlists perdidas</h3><p data-en="Lost your library when you formatted? Load the PDF printed from Traktor or Rekordbox and every playlist comes back, each in its folder.">¿Perdiste tu biblioteca al formatear? Carga el PDF impreso desde Traktor o Rekordbox y vuelve cada playlist, cada una en su carpeta.</p></div>
+      <div class="card"><div class="ico">⚡</div><h3 data-en="Searches while it downloads">Busca mientras descarga</h3><p data-en="Helper accounts so nothing gets in the way: one downloads, another searches, another waits in full queues and your manual searches start straight away.">Cuentas auxiliares para que nada se pise: una descarga, otra busca, otra espera en las colas llenas y tus búsquedas manuales empiezan al momento.</p></div>
+      <div class="card"><div class="ico">▶️</div><h3 data-en="Built-in player">Reproductor integrado</h3><p data-en="Listen to each downloaded version before taking it to the gig, or play any folder on your computer.">Escucha cada versión descargada antes de llevártela a la sesión, o reproduce cualquier carpeta de tu ordenador.</p></div>
+      <div class="card"><div class="ico">🔒</div><h3 data-en="Everything stays at home">Todo en tu casa</h3><p data-en="It runs on your computer and opens in your browser. Your account and your music never leave it.">Funciona en tu ordenador y se abre en el navegador. Tu cuenta y tu música no salen de ahí.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="capturas" style="padding-top:20px">
+  <div class="wrap">
+    <div class="kicker" data-en="Screenshots">Capturas</div>
+    <h2 data-en="This is what it looks like">Así se ve</h2>
+    <p class="sub" data-en="Dark, clear and built for long digging sessions.">Oscura, clara y pensada para sesiones largas de búsqueda.</p>
+    <div class="gal">
+      <figure><img src="img/versiones.png" data-en-src="img/en/versiones.png" alt="Versiones agrupadas"><figcaption data-en="<b>Grouped versions</b>: only the distinct ones, with sources, quality and one-click download.">
+        <b>Versiones agrupadas</b>: solo las distintas, con fuentes, calidad y descarga en un clic.</figcaption></figure>
+      <figure><img src="img/ia.png" data-en-src="img/en/ia.png" alt="Listas con IA"><figcaption data-en="<b>AI</b>: style, years and examples; Claude researches and builds the list.">
+        <b>IA</b>: estilo, años y ejemplos; Claude investiga y crea la lista.</figcaption></figure>
+      <figure><img src="img/playlist.png" data-en-src="img/en/playlist.png" alt="Importar playlists"><figcaption data-en="<b>Playlists</b> from 9 services with one bookmark, no API.">
+        <b>Playlists</b> de 9 servicios con un marcador, sin API.</figcaption></figure>
+      <figure><img src="img/manual.png" data-en-src="img/en/manual.png" alt="Búsqueda manual"><figcaption data-en="<b>Manual search</b> for loose tracks and versions that are hard to find.">
+        <b>Búsqueda manual</b> de temas sueltos y versiones difíciles.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="descargar">
+  <div class="wrap">
+    <div class="kicker" data-en="Download">Descargar</div>
+    <h2 data-en="Free. Install and go.">Gratis. Instalar y listo.</h2>
+    <p class="sub" data-en="It already includes the Soulseek engine and the BPM and key analysis. The first time it asks for your Soulseek account, or creates a new one for you.">Ya incluye el motor de Soulseek y el análisis de BPM y tono. La primera vez te pide tu cuenta de Soulseek o te crea una nueva.</p>
+    <div class="dl">
+      <div class="os" data-os="win"><h3>🪟 Windows</h3><div class="file">SoulDJ-Setup.exe</div>
+        <p data-en="Windows 10 and 11. Installer with no administrator rights. If SmartScreen appears: «More info → Run anyway».">Windows 10 y 11. Instalador sin permisos de administrador. Si sale SmartScreen: «Más información → Ejecutar de todas formas».</p>
+        <a class="btn primary" href="https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe">⬇ <span data-en="Download for Windows">Descargar para Windows</span></a></div>
+      <div class="os" data-os="mac"><h3>🍎 macOS</h3><div class="file">SoulDJ-macOS-AppleSilicon.dmg</div>
+        <p data-en="Macs with Apple Silicon (M1 and later). Drag it to Applications; the first time, right-click → Open.">Mac con Apple Silicon (M1 y posteriores). Arrástralo a Aplicaciones; la primera vez, clic derecho → Abrir.</p>
+        <a class="btn primary" href="https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg">⬇ <span data-en="Download for macOS">Descargar para macOS</span></a></div>
+      <div class="os" data-os="linux"><h3>🐧 Linux</h3><div class="file">SoulDJ-Linux-x64.tar.gz</div>
+        <p data-en="64-bit. Extract it and run <code>./SoulDJ</code>, or <code>./instalar.sh</code> to add it to the menu.">64 bits. Descomprime y ejecuta <code>./SoulDJ</code>, o <code>./instalar.sh</code> para añadirlo al menú.</p>
+        <a class="btn primary" href="https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz">⬇ <span data-en="Download for Linux">Descargar para Linux</span></a></div>
+    </div>
+    <p class="note" data-en="Step-by-step guide: <a href='https://github.com/Rojopelos/souldj/blob/main/docs/en/INSTALLATION.md'>installation</a> · <a href='https://github.com/Rojopelos/souldj/blob/main/docs/en/USAGE.md'>user manual</a> · <a href='https://github.com/Rojopelos/souldj/releases'>all versions</a>">Guía paso a paso: <a href="https://github.com/Rojopelos/souldj/blob/main/docs/INSTALACION.md">instalación</a> · <a href="https://github.com/Rojopelos/souldj/blob/main/docs/USO.md">manual de uso</a> · <a href="https://github.com/Rojopelos/souldj/releases">todas las versiones</a></p>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="kicker" data-en="FAQ">Preguntas</div>
+    <h2 data-en="Frequently asked questions">Preguntas frecuentes</h2>
+    <p class="sub"></p>
+    <div class="faq">
+      <details><summary data-en="Is it free?">¿Es gratis?</summary><p data-en="Yes, completely, with no ads or accounts. If it's useful to you, you can buy me a coffee.">Sí, del todo, sin anuncios ni cuentas. Si te resulta útil, puedes invitarme a un café.</p></details>
+      <details><summary data-en="Do I need a Soulseek account?">¿Necesito cuenta de Soulseek?</summary><p data-en="Soulseek accounts are free and are created by just logging in. SoulDJ can generate one for you the first time you open it.">Las cuentas de Soulseek son gratuitas y se crean con solo entrar. SoulDJ te puede generar una la primera vez que lo abres.</p></details>
+      <details><summary data-en="Does it work with Rekordbox, Serato or Traktor?">¿Funciona con Rekordbox, Serato o Traktor?</summary><p data-en="Yes. SoulDJ leaves normal files (MP3, FLAC, WAV…) with BPM, key and stars in standard tags; import the folder into your software and that's it.">Sí. SoulDJ deja archivos normales (MP3, FLAC, WAV…) con BPM, tono y estrellas en las etiquetas estándar; importa la carpeta en tu programa y listo.</p></details>
+      <details><summary data-en="Do I need Claude or Spotify Premium?">¿Necesito Claude o Spotify Premium?</summary><p data-en="No. Spotify and the other services are read with a browser bookmark, without premium. Claude Code is only needed for the AI hit-list feature, and it's optional.">No. Spotify y los demás servicios se leen con un marcador del navegador, sin premium. Claude Code solo hace falta para la función de listas de éxitos con IA, y es opcional.</p></details>
+      <details><summary data-en="Is it legal?">¿Es legal?</summary><p data-en="SoulDJ is a tool for organising your music; Soulseek is a P2P network where users share their own files. Download only music you have the right to get, follow your country's laws and support artists: if you like a track, buy it.">SoulDJ es una herramienta para organizar tu música; Soulseek es una red P2P donde los usuarios comparten sus propios archivos. Descarga solo música que tengas derecho a obtener, respeta la ley de tu país y apoya a los artistas: si un tema te gusta, cómpralo.</p></details>
+      <details><summary data-en="Something went wrong, who do I tell?">Algo falla, ¿a quién se lo cuento?</summary><p data-en="Open an <a href='https://github.com/Rojopelos/souldj/issues'>issue on GitHub</a> or write to <a href='mailto:just.a.dj@gmail.com'>just.a.dj@gmail.com</a>. Every error has a «view log» link that helps a lot.">Abre una <a href="https://github.com/Rojopelos/souldj/issues">incidencia en GitHub</a> o escribe a <a href="mailto:just.a.dj@gmail.com">just.a.dj@gmail.com</a>. Cada error tiene un enlace «ver log» que ayuda mucho.</p></details>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:10px">
+  <div class="wrap">
+    <div class="support">
+      <div><h2 data-en="Saved you an afternoon of digging?">¿Te ha ahorrado una tarde de búsqueda?</h2><p data-en="SoulDJ is free and made in spare time. A coffee helps keep it going.">SoulDJ es gratuito y está hecho en ratos libres. Un café ayuda a que siga creciendo.</p></div>
+      <a class="btn coffee" href="https://buymeacoffee.com/rojopelos">☕ <span data-en="Buy me a coffee">Invítame a un café</span></a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div><b class="logo" style="font-size:16px"><span>Soul</span>DJ</b> · <span data-en="made by">creado por</span> <b>Just a DJ</b> · <a href="mailto:just.a.dj@gmail.com">just.a.dj@gmail.com</a></div>
+    <div data-en="Unofficial app, not affiliated with Soulseek, Spotify, Beatport, Apple or Anthropic.">Aplicación no oficial, sin relación con Soulseek, Spotify, Beatport, Apple ni Anthropic.</div>
+  </div>
+</footer>
+<div class="lightbox" id="lb" onclick="this.style.display='none'"><img alt=""></div>
+
+<script>
+  // idioma: ES por defecto, EN si el navegador no está en español (y el botón lo recuerda)
+  const ES = new Map();
+  function setLang(l) {
+    document.documentElement.lang = l;
+    document.querySelectorAll("[data-en]").forEach(el => {
+      if (!ES.has(el)) ES.set(el, el.innerHTML);
+      el.innerHTML = l === "en" ? el.dataset.en : ES.get(el);
+    });
+    document.querySelectorAll("img[data-en-src]").forEach(img => {
+      if (!img.dataset.esSrc) { img.dataset.esSrc = img.getAttribute("src"); img.dataset.esAlt = img.alt; }
+      img.src = l === "en" ? img.dataset.enSrc : img.dataset.esSrc;
+      if (img.dataset.enAlt) img.alt = l === "en" ? img.dataset.enAlt : img.dataset.esAlt;
+    });
+    document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
+    osCta(l);
+    try { localStorage.setItem("souldj_lang", l); } catch (e) {}
+  }
+  // botón principal según el sistema del visitante
+  function osCta(l) {
+    const ua = navigator.userAgent, os = /Mac/i.test(ua) ? "mac" : /Linux|X11/i.test(ua) && !/Android/i.test(ua) ? "linux" : /Win/i.test(ua) ? "win" : "";
+    const names = {win:"Windows", mac:"macOS", linux:"Linux"};
+    document.querySelectorAll(".os").forEach(c => c.classList.toggle("mine", c.dataset.os === os));
+    const card = document.querySelector(`.os[data-os="${os}"] a.btn`);
+    document.getElementById("cta").href = card ? card.href : "#descargar";
+    document.getElementById("cta_os").textContent = os ? (l === "en" ? "for " : "para ") + names[os] : "";
+  }
+  document.querySelectorAll(".lang button").forEach(b => b.onclick = () => setLang(b.dataset.l));
+  let lang = "es";
+  try { lang = localStorage.getItem("souldj_lang") || (/^es\b/i.test(navigator.language || "es") ? "es" : "en"); } catch (e) {}
+  setLang(lang);
+  // ampliar capturas
+  document.querySelectorAll(".gal img, .shot img").forEach(img => img.onclick = () => { const lb = document.getElementById("lb"); lb.querySelector("img").src = img.src; lb.style.display = "flex"; });
+</script>
+</body>
+</html>

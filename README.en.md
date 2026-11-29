@@ -1,6 +1,6 @@
 # SoulDJ
 
-[Español](README.md) · **English**
+[Español](README.md) · **English** · 🌐 **[Project website](https://rojopelos.github.io/souldj/)**
 
 **Soulseek downloads built for DJs.** SoulDJ is a local app for Windows, macOS and Linux that opens in your browser
 and turns a list of tracks, whether a Spotify playlist, an AI-generated hit list or a CSV, into a clean music folder

@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <title>SoulDJ · Descargas Soulseek</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/favicon.png">
+<meta name="theme-color" content="#1a1f26">
 <style>
   :root { --bg:#111418; --panel:#1a1f26; --line:#2a313b; --text:#e6e9ee; --muted:#8b95a3; --acc:#4fb3ff;
           --ok:#3ecf8e; --warn:#f5b342; --err:#ff6b6b; --alt:#b48cff; }
@@ -108,7 +111,7 @@
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <div class="right"><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="status" id="status">—</span></div>
+  <div class="right"><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="status" id="status">—</span></div>
 </header>
 <div id="claude_login" style="display:none; position:fixed; inset:0; z-index:51; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
   <div class="card" style="width:480px; max-width:92vw">
@@ -475,6 +478,18 @@ async function iaComprobar(forzar){
   $("ia_help").open = !IA.ok;
   cargarPeticiones();
   return s;
+}
+// --- instalar como aplicación (PWA)
+let INSTALL_EVT = null;
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALL_EVT = e; $("btn_instalar").style.display = ""; });
+window.addEventListener("appinstalled", () => { INSTALL_EVT = null; $("btn_instalar").style.display = "none"; $("status").textContent = "SoulDJ instalado como aplicación ✔ — la próxima vez se abrirá así"; });
+async function instalarApp(){
+  if (!INSTALL_EVT) return;
+  INSTALL_EVT.prompt();
+  const r = await INSTALL_EVT.userChoice;
+  if (r.outcome === "accepted") $("btn_instalar").style.display = "none";
+  INSTALL_EVT = null;
 }
 // --- sesión de Claude Code
 const CL = { timer:null, pendiente:null };

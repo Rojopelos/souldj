@@ -1575,11 +1575,30 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             pass
 
+    def send_static(self, p):
+        name = os.path.basename(p)
+        path = os.path.join(APP_DIR, "static", name)
+        types = {".png": "image/png", ".js": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json"}
+        if not os.path.isfile(path):
+            self.send_response(404); self.end_headers(); return
+        with open(path, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", types.get(os.path.splitext(name)[1], "application/octet-stream"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        if name == "sw.js":
+            self.send_header("Service-Worker-Allowed", "/")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
         p = urlparse(self.path).path
         m = re.match(r"^/audio/(\d+)$", p)
         if m:
             return self.send_audio(int(m.group(1)))
+        if p in ("/sw.js", "/manifest.webmanifest") or p.startswith("/static/"):
+            return self.send_static(p)
         if p == "/":
             with open(os.path.join(APP_DIR, "index.html"), "rb") as f:
                 data = f.read()
@@ -1940,8 +1959,36 @@ def find_app_browser():
     return mac if os.path.isfile(mac) else None
 
 
+def find_installed_app():
+    """Acceso directo de SoulDJ instalado como aplicación (Chrome/Edge lo crean en el menú Inicio)."""
+    if os.name != "nt":
+        return None
+    dirs = [os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs"),
+            os.path.join(os.path.expanduser("~"), "Desktop")]
+    for d in dirs:
+        for lnk in glob.glob(os.path.join(d, "**", "SoulDJ*.lnk"), recursive=True):
+            try:
+                with open(lnk, "rb") as f:
+                    raw = f.read()
+                txt = raw.decode("utf-16-le", "ignore") + raw.decode("latin-1", "ignore")
+                if "--app-id=" in txt:
+                    return lnk
+            except Exception:
+                pass
+    return None
+
+
 def open_app_window(url):
-    """Abre la interfaz en una ventana de aplicación maximizada; si no hay Chrome/Edge, en el navegador normal."""
+    """Abre SoulDJ instalado como aplicación; si no lo está, en una ventana de aplicación maximizada
+    (desde ahí Chrome/Edge permiten instalarlo); si no hay Chrome/Edge, en el navegador normal."""
+    if CFG.get("ventana_app", True):
+        lnk = find_installed_app()
+        if lnk:
+            try:
+                os.startfile(lnk)
+                return
+            except Exception:
+                pass
     exe = find_app_browser() if CFG.get("ventana_app", True) else None
     if exe:
         try:

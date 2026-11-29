@@ -5,6 +5,11 @@ mientras uses la app, y la interfaz en una ventana de aplicación maximizada (Ch
 pestañas ni barra de direcciones). Si no tienes Chrome ni Edge, se abre en tu navegador normal; también puedes entrar
 en `http://127.0.0.1:8765`. Para volver a la pestaña normal, pon `"ventana_app": false` en `app/config.json`.
 
+**Instalar como aplicación.** Pulsa **⬇ Instalar como aplicación** (arriba a la derecha) o, en el menú de Chrome,
+*Enviar, guardar y compartir → Instalar página como aplicación*. SoulDJ tendrá icono propio, ventana sin barra de
+direcciones y entrada en el menú Inicio. A partir de entonces, al arrancar SoulDJ se abre la aplicación instalada.
+Si la abres desde el menú Inicio sin haber arrancado SoulDJ, verás un aviso para que lo arranques primero.
+
 ## Primer arranque: cuenta de Soulseek
 
 Si no hay cuenta configurada, aparece la pantalla **🔑 Tu cuenta de Soulseek**:

@@ -1,6 +1,6 @@
 name: Compilar SoulDJ (Windows, macOS, Linux)
 
-# Cada push a main compila SoulDJ para Windows (instalador), macOS (Apple Silicon, .dmg) y Linux (x64, .tar.gz),
+# Cada push a main compila SoulDJ para Windows (instalador), macOS (Apple Silicon e Intel, .dmg) y Linux (x64, .tar.gz),
 # prueba cada ejecutable y publica los tres en la release v<APP_VERSION> (la crea si no existe).
 # Para sacar una versión nueva, sube APP_VERSION en app/app.py.
 on:
@@ -24,6 +24,13 @@ jobs:
           - os: macos-latest
             plataforma: macos-arm64
             sockseek: "(osx|mac).*arm64"
+            dmg: SoulDJ-macOS-AppleSilicon.dmg
+            arch: arm64
+          - os: macos-15-intel
+            plataforma: macos-x64
+            sockseek: "(osx|mac).*(x64|amd64)"
+            dmg: SoulDJ-macOS-Intel.dmg
+            arch: x86_64
           - os: ubuntu-22.04
             plataforma: linux-x64
             sockseek: "linux.*(x64|amd64)"
@@ -42,6 +49,25 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install pyinstaller pillow -r requirements.txt
+
+      - name: Compatibilidad con macOS antiguos
+        if: runner.os == 'macOS'
+        # pip elige en el runner (macOS 15) las versiones de numpy/scipy… que solo funcionan en macOS 14 o posterior;
+        # se cambian por las que funcionan desde macOS 11, para que SoulDJ abra también en Macs con algunos años
+        run: |
+          $arch = "${{ matrix.arch }}"
+          New-Item -ItemType Directory wheels_compat -Force | Out-Null
+          foreach ($pkg in @("numpy", "scipy", "scikit-learn", "numba", "llvmlite", "soxr", "soundfile", "msgpack")) {
+            $line = pip show $pkg 2>$null | Select-String '^Version: (.+)'
+            if (-not $line) { continue }
+            $ver = $line.Matches[0].Groups[1].Value
+            pip download "$pkg==$ver" --only-binary=:all: --no-deps --python-version 3.12 -d wheels_compat `
+              --platform "macosx_11_0_$arch" --platform "macosx_10_15_$arch" --platform "macosx_10_13_$arch" --platform "macosx_10_9_$arch" `
+              --platform "macosx_11_0_universal2" --platform "macosx_10_9_universal2"
+            if ($LASTEXITCODE -ne 0) { Write-Host "Sin rueda compatible para $pkg $ver; se deja la instalada" }
+          }
+          $w = Get-ChildItem wheels_compat -Filter *.whl
+          if ($w) { pip install --force-reinstall --no-deps $w.FullName; Write-Host ($w.Name -join "`n") }
 
       - name: Versión
         id: v
@@ -78,7 +104,8 @@ jobs:
                     "--exclude-module", "lxml", "--exclude-module", "kiwisolver")
           if ($IsWindows) { $pa += @("--icon", "app/static/souldj.ico") }
           if ($IsMacOS) {
-            $pa += @("--icon", "app/static/icon-512.png", "--osx-bundle-identifier", "com.rojopelos.souldj",
+            $env:MACOSX_DEPLOYMENT_TARGET = "11.0"
+            $pa += @("--icon", "app/static/icon-512.png", "--osx-bundle-identifier", "com.rojopelos.souldj", "--target-arch", "${{ matrix.arch }}",
                        "--add-binary", "dist_extra/sockseek${sep}.")
           }
           if ($IsLinux) { $pa += @("--add-binary", "dist_extra/sockseek${sep}.") }
@@ -109,7 +136,7 @@ jobs:
             New-Item -ItemType Directory dmg -Force | Out-Null
             Copy-Item -Recurse dist/SoulDJ.app dmg/
             ln -s /Applications dmg/Aplicaciones
-            hdiutil create -volname "SoulDJ" -srcfolder dmg -ov -format UDZO Output/SoulDJ-macOS-AppleSilicon.dmg
+            hdiutil create -volname "SoulDJ" -srcfolder dmg -ov -format UDZO "Output/${{ matrix.dmg }}"
             if ($LASTEXITCODE -ne 0) { throw "hdiutil ha fallado" }
           } else {
             Copy-Item packaging/linux/* dist/SoulDJ/

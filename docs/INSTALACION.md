@@ -20,10 +20,11 @@ Desde [Releases](https://github.com/Rojopelos/souldj/releases/latest):
 | Sistema | Archivo |
 | --- | --- |
 | Windows | [SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe) |
-| macOS (Apple Silicon) | [SoulDJ-macOS-AppleSilicon.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg) |
+| macOS (Apple Silicon: M1, M2, M3…) | [SoulDJ-macOS-AppleSilicon.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg) |
+| macOS (Intel: i5, i7, i9…) | [SoulDJ-macOS-Intel.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-Intel.dmg) |
 | Linux x64 | [SoulDJ-Linux-x64.tar.gz](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz) |
 
-Los Mac con procesador Intel pueden usar SoulDJ [desde el código](#ejecutar-desde-el-código).
+¿Qué Mac tengo? Menú  → **Acerca de este Mac**: si pone «Chip Apple M…», usa el de Apple Silicon; si pone «Procesador … Intel Core», el de Intel. Hace falta macOS 12 Monterey o posterior. Si descargas el que no es, el icono de SoulDJ aparece tachado o macOS dice que no es compatible.
 
 ## Instalar en Windows
 
@@ -45,7 +46,7 @@ Los Mac con procesador Intel pueden usar SoulDJ [desde el código](#ejecutar-des
 
 ## Instalar en macOS
 
-1. Abre **SoulDJ-macOS-AppleSilicon.dmg** y arrastra **SoulDJ** a **Aplicaciones**.
+1. Abre el **.dmg** de tu Mac (Apple Silicon o Intel) y arrastra **SoulDJ** a **Aplicaciones**.
 2. La primera vez, en Aplicaciones, haz **clic derecho sobre SoulDJ → Abrir → Abrir** (la app no está firmada por
    Apple). Si macOS sigue bloqueándola: *Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente*.
 3. Tus datos, la cuenta y Sockseek se guardan en `~/SoulDJ`.

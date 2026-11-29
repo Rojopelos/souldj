@@ -48,7 +48,15 @@ jobs:
       - name: Dependencias
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller pillow -r requirements.txt
+          $extra = @()
+          if ("${{ matrix.plataforma }}" -eq "macos-x64") {
+            # las últimas versiones de numba/llvmlite ya no publican paquetes para Mac Intel (y compilarlas falla):
+            # se fijan las últimas que sí los tienen
+            "numba==0.62.1`nllvmlite==0.45.1" | Set-Content constraints-intel.txt
+            $extra = @("-c", "constraints-intel.txt", "--prefer-binary")
+          }
+          pip install pyinstaller pillow -r requirements.txt @extra
+          if ($LASTEXITCODE -ne 0) { throw "No se pudieron instalar las dependencias" }
 
       - name: Compatibilidad con macOS antiguos
         if: runner.os == 'macOS'

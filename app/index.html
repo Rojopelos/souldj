@@ -954,10 +954,15 @@ function pintarMovil(c){
     catch(e) { $("mv_qr").textContent = ""; }
   }
 }
-async function abrirMovil(){ $("movil_modal").style.display = "flex"; pintarMovil(await api("/api/movil_config")); }
+async function movilApi(body){
+  try { return await api("/api/movil_config", body); }
+  // si el programa de fondo es de una versión anterior, esta función aún no existe
+  catch(e) { return {activo:false, error:"Esta función necesita reiniciar SoulDJ: ciérralo del todo y vuelve a abrirlo."}; }
+}
+async function abrirMovil(){ $("movil_modal").style.display = "flex"; pintarMovil(await movilApi()); }
 async function movilActivar(on, nuevo){
   if (nuevo && !confirm("¿Cambiar el código? El móvil que ya estaba conectado tendrá que volver a escanear el QR.")) return;
-  pintarMovil(await api("/api/movil_config", {activo:on, nuevo_codigo:!!nuevo}));
+  pintarMovil(await movilApi({activo:on, nuevo_codigo:!!nuevo}));
 }
 // ---- renombrar un archivo descargado
 let REN = null;

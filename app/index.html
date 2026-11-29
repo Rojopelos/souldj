@@ -84,7 +84,12 @@
   .bar .grow { flex:1; min-width:220px; }
   .muted { color:var(--muted); font-size:12px; }
   .err { color:var(--err); font-size:12px; }
-  .err.tip, .muted.tip { cursor:help; }
+  .errline { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px; cursor:help; font-size:12px; }
+  #errpop { position:fixed; z-index:60; display:none; max-width:380px; background:#1a1f26; border:1px solid #2f3a48; border-radius:10px;
+            padding:10px 12px; box-shadow:0 8px 28px rgba(0,0,0,.55); }
+  #errpop .ep-tip { color:var(--muted); font-size:12px; margin-top:8px; line-height:1.4; }
+  #errpop .ep-btns { display:flex; gap:6px; margin-top:10px; }
+  #errpop .ep-btns:empty { display:none; }
   .warn-txt { color:#f5c542; margin-top:4px; }
   #log_txt div { min-height:1.2em; }
   #log_txt .lg-sec { color:#e6e9ee; font-weight:700; margin:10px 0 4px; border-bottom:1px solid #223; padding-bottom:2px; }
@@ -105,6 +110,7 @@
   th { text-align:left; color:var(--muted); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--line); padding:8px 6px; }
   td { border-bottom:1px solid var(--line); padding:7px 6px; vertical-align:top; }
   tr.track:hover td { background:#161b21; }
+  #tbl_desc tr.track > td, tr.track > td { height:70px; }   /* todas las filas igual de altas, pase lo que pase en el estado */
   .pill { display:inline-block; padding:1px 8px; border-radius:20px; font-size:12px; white-space:nowrap; border:1px solid var(--line); }
   .s-descargado { color:var(--ok); border-color:var(--ok); }
   .s-buscando, .s-descargando, .s-en_cola { color:var(--acc); border-color:var(--acc); }
@@ -755,16 +761,46 @@ function explicaError(e){
   return "";
 }
 function errorHTML(t){
-  const manual = t.error.startsWith("Búsqueda manual:"), tip = explicaError(t.error);
-  const T = s => (window.I18N ? I18N.t(s) : s);
-  let txt = esc(T(t.error));
-  const link = t.log ? `<a href="#" class="loglink" onclick="verLog(event,'${esc(t.log)}')">${T("ver log")}</a>` : "";
-  const ref = ["(ver logs)", "(see logs)"].find(x => txt.includes(x));
-  if (link && ref) txt = txt.replace(ref, `(${link})`); else if (link) txt += ` (${link})`;
-  return `<div class="${manual?"muted":"err"}${tip?" tip":""}"${tip?` title="${esc(T(tip))}"`:""}>${txt}</div>`;
+  // una sola línea con «…»: el mensaje completo, su explicación y el log salen en una ventanita al pasar por encima
+  const manual = t.error.startsWith("Búsqueda manual:"), T = s => (window.I18N ? I18N.t(s) : s);
+  const txt = T(t.error).replace(/\s*\((ver logs|see logs)\)/, "");
+  return `<div class="errline ${manual?"muted":"err"}" data-id="${t.id}">${esc(txt)}</div>`;
 }
+const EPOP = {el:null, timer:null, id:null};
+function popError(div){
+  const t = findAny(+div.dataset.id); if (!t || !t.error) return;
+  const T = s => (window.I18N ? I18N.t(s) : s);
+  const manual = t.error.startsWith("Búsqueda manual:"), tip = explicaError(t.error);
+  const p = EPOP.el || (EPOP.el = Object.assign(document.createElement("div"), {id:"errpop"}));
+  if (!p.parentNode) {
+    document.body.appendChild(p);
+    p.onmouseenter = () => clearTimeout(EPOP.timer);
+    p.onmouseleave = () => ocultarPop();
+  }
+  p.innerHTML = `<div class="${manual?"muted":"err"}" style="font-size:13px">${esc(T(t.error).replace(/\s*\((ver logs|see logs)\)/, ""))}</div>`
+    + (tip ? `<div class="ep-tip">💡 ${esc(T(tip))}</div>` : "")
+    + `<div class="ep-btns">${t.log?`<button class="small" onclick="verLog(event,'${esc(t.log)}')">📄 ${T("Ver log")}</button>`:""}`
+    + (!t.free ? `<button class="small" onclick="ocultarPop(0); abrirManual(${t.id})">🔎 ${T("Buscar a mano")}</button>` : "") + `</div>`;
+  const r = div.getBoundingClientRect();
+  p.style.display = "block";
+  const w = p.offsetWidth, hgt = p.offsetHeight;
+  let x = Math.min(r.left, window.innerWidth - w - 10), y = r.bottom + 4;
+  if (y + hgt > window.innerHeight - 10) y = Math.max(10, r.top - hgt - 4);
+  p.style.left = Math.max(10, x) + "px"; p.style.top = y + "px";
+  EPOP.id = t.id;
+}
+function ocultarPop(ms = 250){ clearTimeout(EPOP.timer); EPOP.timer = setTimeout(() => { if (EPOP.el) EPOP.el.style.display = "none"; EPOP.id = null; }, ms); }
+document.addEventListener("mouseover", ev => {
+  const d = ev.target.closest && ev.target.closest(".errline");
+  if (d) { clearTimeout(EPOP.timer); if (EPOP.id !== +d.dataset.id || !EPOP.el || EPOP.el.style.display === "none") popError(d); }
+});
+document.addEventListener("mouseout", ev => {
+  const d = ev.target.closest && ev.target.closest(".errline");
+  if (d && !(ev.relatedTarget && (d.contains(ev.relatedTarget) || (EPOP.el && EPOP.el.contains(ev.relatedTarget))))) ocultarPop();
+});
 async function verLog(ev, nombre){
   ev.preventDefault(); ev.stopPropagation();
+  ocultarPop(0);
   $("log_nombre").textContent = nombre; $("log_txt").textContent = "Cargando…"; $("log_modal").style.display = "flex";
   try { const r = await fetch("/log/" + encodeURIComponent(nombre)); const tx = await r.text(); $("log_txt").innerHTML = r.ok ? colorLog(tx) : esc(tx); }
   catch(e){ $("log_txt").textContent = "No se pudo leer el log."; }

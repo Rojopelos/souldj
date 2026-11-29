@@ -912,7 +912,7 @@ async function buscarManual(){
     const t = S.tracks.find(x => x.id === id); if (!t) { clearInterval(MANUAL_T); return; }
     const s = Math.round((Date.now() - t0) / 1000);
     if (t.status === "en cola" || t.status === "buscando") {
-      $("mn_estado").innerHTML = `<span class="spin"></span>${t.status === "buscando" ? `Buscando «${esc(q)}» en Soulseek…` : "Empezando: se pausa la búsqueda automática en curso…"} ${s}s`;
+      $("mn_estado").innerHTML = `<span class="spin"></span>${t.status === "buscando" ? `Buscando «${esc(q)}» en Soulseek…` : "Empezando la búsqueda…"} ${s}s`;
       return;
     }
     clearInterval(MANUAL_T);

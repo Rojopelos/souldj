@@ -1203,10 +1203,16 @@ def ensure_year(t):
 
 def process(t, auto_download):
     try:
-        try:
-            ensure_year(t)
-        except Exception:
-            log_write("año", traceback.format_exc())
+        def _anio():
+            try:
+                ensure_year(t)
+            except Exception:
+                log_write("año", traceback.format_exc())
+        # el año se busca en Internet a la vez que la búsqueda en Soulseek, para no frenar la cola de búsquedas
+        hilo_anio = threading.Thread(target=_anio, daemon=True)
+        hilo_anio.start()
+        if CFG.get("subcarpetas_por_ano"):
+            hilo_anio.join(20)   # la carpeta donde mirar si ya está bajado depende del año
         if auto_download and not t.get("final"):
             ex = existing_final(t)
             if ex:
@@ -1216,6 +1222,7 @@ def process(t, auto_download):
         if not t["results"] or t["status"] in ("pendiente", "no encontrado") or (t["status"] == "error" and not t.get("tried")):
             do_search(t)
             save_state()
+        hilo_anio.join(20)   # antes de descargar, para que la carpeta por año sea la buena
         if auto_download and t["results"] and not t.get("final"):
             t["tried"] = []
             t["intentos"] = 0

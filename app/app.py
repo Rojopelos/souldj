@@ -7,7 +7,7 @@ SoulDJ - Descargas Soulseek para DJ (usa sockseek.exe por debajo)
 - Renombra cada archivo como "Artista - Título" de la lista, todo en una carpeta sin subcarpetas.
 Solo usa la librería estándar de Python.
 """
-import base64, urllib.request, urllib.parse, urllib.error
+import base64, io, urllib.request, urllib.parse, urllib.error
 import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time, traceback, unicodedata, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
@@ -464,6 +464,7 @@ def read_list(path):
         ca, ct = col("artist", "artista"), col("title", "titulo", "título", "tema", "track")
         cy, cg = col("year", "año", "ano"), col("genre", "genero", "género", "estilo")
         csa, cst = col("searchartist"), col("searchtitle")
+        cf = col("folder", "carpeta")
         for i, row in enumerate(r):
             a, t = (row.get(ca) or "").strip(), (row.get(ct) or "").strip()
             if not t:
@@ -473,6 +474,7 @@ def read_list(path):
                            "genre": (row.get(cg) or "").strip() if cg else "",
                            "s_artist": (row.get(csa) or "").strip() if csa and row.get(csa) else sa,
                            "s_title": (row.get(cst) or "").strip() if cst and row.get(cst) else st,
+                           "carpeta": (row.get(cf) or "").strip() if cf else "",
                            "status": "pendiente", "results": [], "final": "", "final_cat": "", "error": ""})
     return tracks
 
@@ -582,7 +584,10 @@ def final_name(t, res=None, cat=None, ext=".mp3"):
 def out_dir(t):
     d = CFG["carpeta_descargas"]
     lista = t.get("lista") or STATE.get("lista")
-    if CFG.get("carpeta_por_lista") and not t.get("free") and lista:
+    if CFG.get("carpeta_por_lista") and not t.get("free") and t.get("carpeta"):
+        # la lista trae su propia ruta de carpetas (p. ej. importada de un PDF: «A-OLDies/Reco 2005»)
+        d = os.path.join(d, *[safe_filename(p) for p in t["carpeta"].split("/") if p.strip()])
+    elif CFG.get("carpeta_por_lista") and not t.get("free") and lista:
         d = os.path.join(d, safe_filename(os.path.splitext(lista)[0]))
     if CFG.get("subcarpetas_por_ano") and t.get("year"):
         d = os.path.join(d, safe_filename(str(t["year"])))
@@ -972,6 +977,180 @@ def clean_import_title(title):
     if m:
         t = "%s (%s)" % (m.group(1).strip(), m.group(2).strip())
     return t
+
+
+# ----------------------------------------------------------------- importar PDF de playlists
+
+
+CAMELOT_TAIL = re.compile(r"(\s*-\s*\d{1,2}[ab])?(\s*-\s*\d{2,3}(\.\d)?)?\s*$", re.I)
+
+
+def smart_title(s):
+    """Pone en mayúscula la primera letra de cada palabra si todo viene en minúsculas."""
+    if s != s.lower():
+        return s
+    small = {"feat.", "ft.", "feat", "ft", "vs", "vs.", "x", "y", "de", "la", "el", "del", "and", "of", "the", "a"}
+    out = []
+    for i, w in enumerate(s.split(" ")):
+        if i and w in small:
+            out.append(w)
+        else:
+            out.append(re.sub(r"^([(\[\"'¡¿]*)(\w)", lambda m: m.group(1) + m.group(2).upper(), w, count=1))
+    return " ".join(out)
+
+
+def clean_entry(s):
+    """Limpia una entrada de playlist de DJ (nombres de archivo, BPM, tonos, webs...)."""
+    s = s.replace(" ", " ").strip()
+    if "%" in s:
+        for _ in range(3):
+            s2 = urllib.parse.unquote(s)
+            if s2 == s:
+                break
+            s = s2
+        s = re.sub(r"%\w*", "", s)
+    s = re.sub(r"\.(mp3|flac|wav|aiff?|m4a)$", "", s, flags=re.I)
+    if s.count("-") >= 3 and " " not in s.strip():             # nombre de archivo con guiones
+        s = s.replace("---", " - ").replace("_", " ").replace("-", " ")
+    s = s.replace("_", " ")
+    s = re.sub(r"\[[^\]]*(\.com|\.net|quality|music|www|found)[^\]]*\]?", "", s, flags=re.I)   # webs / pools
+    s = re.sub(r"\[[^\]]*$", "", s)                               # corchete sin cerrar
+    s = re.sub(r"\(\s*\d{2,3}(\.\d)?\s*\)", "", s)               # (125) (130.4) → BPM
+    s = re.sub(r"\(\s*\d{3}\s*kbps\s*\)", "", s, flags=re.I)
+    s = re.sub(r"\([^)]*(www\.|https?:|\.com|\.net|\.es)[^)]*\)", "", s, flags=re.I)
+    s = re.sub(r"\b\d{2,3}\s*bpm\b", "", s, flags=re.I)
+    s = CAMELOT_TAIL.sub("", s) if re.search(r"-\s*\d{1,2}[ab]\b", s, re.I) else s
+    s = re.sub(r"^\d{1,3}\.\s+", "", s)                           # "01. Artista - ..."
+    s = re.sub(r"^0\d\s+(?=\D)", "", s)                          # "03 Beyonce - ..."
+    s = s.replace("#", " ")
+    parts = []
+    for p in re.split(r"\s+-\s+", s):
+        p = p.strip()
+        if "---" in p or (p.count("-") >= 2 and " " not in p):   # «artista---titulo-(remix)» de un nombre de archivo
+            parts += [x.replace("-", " ").strip() for x in p.split("---") if x.strip("- ")]
+        elif p:
+            parts.append(p)
+    if len(parts) >= 3 and re.fullmatch(r"\d{1,3}", parts[0]):    # "12 - Artista - Título"
+        parts = parts[1:]
+    s = " - ".join(parts)
+    s = s.replace(";", ", ")
+    s = re.sub(r"(?<=\w)/(?=\w)", ", ", s) if " - " not in s else s
+    s = re.sub(r"\s+\)", ")", re.sub(r"\(\s+", "(", s))
+    s = re.sub(r"\(\s*\)", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" -")
+    return s
+
+
+def split_entry(s):
+    s = clean_entry(s)
+    if " - " in s:
+        a, t = s.split(" - ", 1)
+    else:
+        a, t = "", s
+    return smart_title(a.strip()), smart_title(t.strip())
+
+
+def parse_pdf(data):
+    """Devuelve [{"nombre": "Carpeta/Playlist", "pistas": [(artista, título)]}].
+    Entiende las guías de playlists exportadas de Traktor/Rekordbox (cabecera «PLAYLIST n / N PISTAS» y filas
+    numeradas con BPM y duración). Para cualquier otro PDF, toma las líneas «Artista - Título»."""
+    import pypdf
+    reader = pypdf.PdfReader(io.BytesIO(data))
+    items = []   # (texto, negrita, tamaño)
+    for page in reader.pages:
+        def visit(text, cm, tm, fd, fs):
+            t = text.strip()
+            if t:
+                font = (fd or {}).get("/BaseFont", "") if hasattr(fd, "get") else ""
+                size = fs * (tm[0] or 1)
+                items.append((t, "Bold" in str(font), round(size, 1)))
+        page.extract_text(visitor_text=visit)
+        items.append(("\f", False, 0))
+    playlists = []
+    cur = None
+    i = 0
+    n = len(items)
+    hdr = re.compile(r"^PLAYLIST\s+\d+\s*/\s*(\d+)\s+PISTAS", re.I)
+    while i < n:
+        t, bold, size = items[i]
+        if i + 1 < n and hdr.match(items[i + 1][0]) and bold:
+            cur = {"nombre": t.strip(), "pistas": [], "esperadas": int(hdr.match(items[i + 1][0]).group(1))}
+            playlists.append(cur)
+            i += 2
+            continue
+        if cur is not None and bold and re.fullmatch(r"\d{1,4}", t):
+            # fila: número · textos normales · BPM (negrita) · duración
+            j = i + 1
+            texts = []
+            while j < n and not items[j][1] and items[j][0] != "\f":
+                texts.append(items[j])
+                j += 1
+            if j < n and items[j][1] and re.fullmatch(r"(\d{2,3}(\.\d+)?|—|-)", items[j][0]) and texts:
+                k = j + 1
+                if k < n and re.fullmatch(r"(\d{1,2}:\d{2}(:\d{2})?|—|-)", items[k][0]):
+                    k += 1
+                sizes = sorted({s for _, _, s in texts})
+                if len(sizes) > 1 and len(texts) >= 2:      # artista (letra pequeña) + título
+                    small = sizes[0]
+                    artist = " ".join(x for x, _, s in texts if s == small)
+                    title = " ".join(x for x, _, s in texts if s != small)
+                    a, tt = smart_title(clean_entry(artist)), smart_title(clean_entry(title))
+                    # El título trae su propio «Artista - Título» (p. ej. carpeta «Los 90» como artista)
+                    if " - " in tt or (" / " in tt and re.search(r"\d|^(va|varios|various)$", a.lower())):
+                        a, tt = split_entry(tt.replace(" / ", " - ", 1))
+                else:
+                    a, tt = split_entry(" ".join(x for x, _, _ in texts))
+                if tt:
+                    cur["pistas"].append((a, tt))
+                i = k
+                continue
+        i += 1
+    if not playlists:      # PDF genérico
+        text = "\n".join(p.extract_text() or "" for p in reader.pages)
+        pistas = []
+        for line in text.splitlines():
+            line = re.sub(r"^\s*\d{1,3}[.)]?\s+", "", line).strip()
+            if " - " in line and 3 < len(line) < 200:
+                a, t = split_entry(line)
+                if t:
+                    pistas.append((a, t))
+        if pistas:
+            playlists.append({"nombre": "PDF importado", "pistas": pistas, "esperadas": len(pistas)})
+    return playlists
+
+
+PDF_CACHE = {}
+
+
+def year_from_name(name):
+    m = re.search(r"(19[5-9]\d|20[0-4]\d)", name)
+    return m.group(1) if m else ""
+
+
+def pdf_create_lists(token, indices, anadir):
+    """Escribe un CSV por playlist elegida (con su carpeta) y, si se pide, las añade a descargas."""
+    data = PDF_CACHE.get(token)
+    if not data:
+        raise ValueError("El PDF ya no está en memoria; vuelve a cargarlo.")
+    hechos = []
+    for i in indices:
+        pl = data[int(i)]
+        carpeta = "/".join(safe_filename(p.strip()) for p in pl["nombre"].split("/") if p.strip()) or "PDF importado"
+        fname = safe_filename(carpeta.replace("/", " - "))[:120] + ".csv"
+        year = year_from_name(pl["nombre"])
+        with open(os.path.join(LISTS_DIR, fname), "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f)
+            w.writerow(["Year", "Artist", "Title", "Folder"])
+            for a, t in pl["pistas"]:
+                w.writerow([year, a, t, carpeta])
+        hechos.append(fname)
+    if anadir:
+        for fname in hechos:
+            load_list(fname)
+        if not CFG.get("carpeta_por_lista"):
+            CFG["carpeta_por_lista"] = True
+            save_config()
+    return hechos
 
 
 def write_list_csv(nombre, rows):
@@ -1814,6 +1993,27 @@ class Handler(BaseHTTPRequestHandler):
                 json_response(self, {"ok": True, "archivo": fname, "n": n})
             except Exception as e:
                 json_response(self, {"error": str(e)})
+        elif p == "/api/pdf_analizar":
+            try:
+                raw = base64.b64decode(b.get("datos", "").split(",", 1)[-1])
+                pls = parse_pdf(raw)
+                if not pls:
+                    return json_response(self, {"error": "No he encontrado temas en ese PDF (¿es una imagen escaneada?)."})
+                token = uuid.uuid4().hex[:10]
+                PDF_CACHE.clear()
+                PDF_CACHE[token] = pls
+                json_response(self, {"token": token, "playlists": [
+                    {"i": i, "nombre": x["nombre"], "n": len(x["pistas"]), "esperadas": x.get("esperadas"),
+                     "ejemplo": [" - ".join(filter(None, t)) for t in x["pistas"][:3]]} for i, x in enumerate(pls)]})
+            except Exception as e:
+                log_write("pdf", traceback.format_exc())
+                json_response(self, {"error": "No he podido leer el PDF: %s" % e})
+        elif p == "/api/pdf_crear":
+            try:
+                hechos = pdf_create_lists(b.get("token"), b.get("indices") or [], bool(b.get("anadir")))
+                json_response(self, {"ok": True, "archivos": hechos})
+            except Exception as e:
+                json_response(self, {"error": str(e)})
         elif p == "/api/importar_texto":
             try:
                 fname, n = text_import(b.get("texto", ""), b.get("nombre", ""))
@@ -2241,7 +2441,7 @@ def selftest():
         path = os.path.join(TMP_DIR, "selftest.wav")
         sf.write(path, y + tone, sr)
         out["analisis"] = analyze_audio(path)
-        import mutagen  # noqa
+        import mutagen, pypdf  # noqa
         out["ok"] = bool(out["index"] and out["skill"] and out["analisis"].get("bpm"))
     except Exception as e:
         out["error"] = repr(e)

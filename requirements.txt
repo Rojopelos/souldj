@@ -2,3 +2,4 @@
 mutagen>=1.47
 librosa>=0.10
 soundfile>=0.12
+pypdf>=4.0

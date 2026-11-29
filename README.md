@@ -51,7 +51,7 @@ Guía detallada, actualización y ejecución desde el código: **[docs/INSTALACI
 | **Origen → 🤖 IA** | Indicas estilo, años, temas por año y ejemplos, y Claude investiga los éxitos y crea la lista. |
 | **Origen → 🎧 Playlist** | Un marcador del navegador lee la playlist abierta en **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport o Billboard**, sin API ni cuenta premium. |
 | **Origen → 🔎 Búsqueda manual** | Buscas un tema suelto y eliges la versión. |
-| **Origen → 📋 Pegar lista / CSV** | Pegas texto `Artista - Título` o cargas un CSV (Exportify, TuneMyMusic, Soundiiz…). |
+| **Origen → 📋 Pegar lista / CSV / PDF** | Pegas texto `Artista - Título`, cargas un CSV (Exportify, TuneMyMusic, Soundiiz…) o **recuperas playlists desde un PDF** (guías de Traktor/Rekordbox), cada una en su carpeta. |
 | **Área de descargas** | Varias listas a la vez, descargas en paralelo con barra de progreso, versiones agrupadas, reintentos, reproductor integrado, BPM, tono y estrellas. |
 
 Manual de uso completo: **[docs/USO.md](docs/USO.md)**.

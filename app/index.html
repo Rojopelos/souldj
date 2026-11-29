@@ -192,7 +192,7 @@
     <div class="tile" data-sub="o_ia"><div class="ic">🤖</div><b>IA · Lista de éxitos</b><span>Estilo, años y ejemplos; Claude investiga y crea la lista</span></div>
     <div class="tile" data-sub="o_pl"><div class="ic">🎧</div><b>Playlist</b><span>Spotify, Amazon, Deezer, YouTube Music, Apple, SoundCloud, Tidal, Beatport, Billboard</span></div>
     <div class="tile" data-sub="o_man"><div class="ic">🔎</div><b>Búsqueda manual</b><span>Busca un tema concreto en Soulseek</span></div>
-    <div class="tile" data-sub="o_txt"><div class="ic">📋</div><b>Pegar lista / CSV</b><span>Texto "Artista - Título" o archivo CSV</span></div>
+    <div class="tile" data-sub="o_txt"><div class="ic">📋</div><b>Pegar lista / CSV</b><span>Texto "Artista - Título", CSV o PDF de playlists</span></div>
   </div>
 
   <!-- IA -->
@@ -299,6 +299,24 @@
     </div>
     <textarea id="tx_texto" rows="12" placeholder="Una línea por tema:&#10;Bad Bunny - DtMF&#10;Mau P - Like I Like It (Extended Mix)&#10;&#10;…o pega aquí un CSV exportado (Exportify, TuneMyMusic, Soundiiz…)"></textarea>
     <div class="bar"><button class="primary" onclick="importarTexto()">Crear lista</button><span id="tx_msg" class="muted"></span></div>
+  </div>
+  <div class="card">
+    <h2>📄 Importar PDF de playlists</h2>
+    <p class="muted" style="margin-top:0">Recupera tus playlists desde un PDF: guías exportadas de Traktor/Rekordbox (una playlist por apartado, con carpetas tipo <code>A-OLDies/Reco 2005</code>) o cualquier PDF con líneas «Artista - Título». Cada playlist se convierte en una lista y sus temas se descargan en <b>su carpeta</b> (respetando las subcarpetas).</p>
+    <div class="bar"><input type="file" id="pdf_file" accept=".pdf,application/pdf" onchange="pdfAnalizar(this)" style="width:auto"><span id="pdf_msg" class="muted"></span></div>
+    <div id="pdf_res" style="display:none">
+      <div class="bar">
+        <input type="text" id="pdf_filtro" placeholder="Filtrar playlists…" oninput="pdfPintar()" style="width:240px">
+        <button class="small" onclick="pdfMarcar(true)">Marcar todas</button><button class="small" onclick="pdfMarcar(false)">Ninguna</button>
+        <span class="muted" id="pdf_sel"></span>
+      </div>
+      <div id="pdf_lista" style="max-height:380px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:4px 10px"></div>
+      <div class="bar" style="margin-top:12px">
+        <label style="display:flex; gap:6px; align-items:center; margin:0; color:var(--text); font-size:14px"><input type="checkbox" id="pdf_anadir" checked> Añadir también al área de descargas</label>
+        <span style="flex:1"></span>
+        <button class="primary" onclick="pdfCrear()">Crear listas</button>
+      </div>
+    </div>
   </div>
   </div>
 </section>
@@ -524,6 +542,46 @@ async function iaComprobar(forzar){
   $("ia_help").open = !IA.ok;
   cargarPeticiones();
   return s;
+}
+// --- importar PDF de playlists
+const PDF = { token:null, pls:[], sel:new Set() };
+function pdfAnalizar(inp){
+  const f = inp.files[0]; if (!f) return;
+  $("pdf_msg").innerHTML = '<span class="pill s-buscando">leyendo el PDF…</span> puede tardar unos segundos si es grande';
+  $("pdf_res").style.display = "none";
+  const rd = new FileReader();
+  rd.onload = async () => {
+    const r = await api("/api/pdf_analizar", {nombre:f.name, datos:rd.result});
+    inp.value = "";
+    if (r.error) { $("pdf_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+    PDF.token = r.token; PDF.pls = r.playlists; PDF.sel = new Set(r.playlists.map(p=>p.i));
+    const tot = r.playlists.reduce((s,p)=>s+p.n,0);
+    $("pdf_msg").innerHTML = `<span class="ok">✔ ${r.playlists.length} playlists · ${tot.toLocaleString("es")} temas</span> en «${esc(f.name)}»`;
+    $("pdf_res").style.display = ""; pdfPintar();
+  };
+  rd.readAsDataURL(f);
+}
+function pdfVisibles(){ const q = $("pdf_filtro").value.trim().toLowerCase(); return PDF.pls.filter(p=>!q || p.nombre.toLowerCase().includes(q)); }
+function pdfPintar(){
+  $("pdf_lista").innerHTML = pdfVisibles().map(p=>`<label style="display:flex; gap:10px; align-items:baseline; padding:5px 0; border-bottom:1px dashed var(--line); margin:0; color:var(--text); font-size:13px; cursor:pointer">
+    <input type="checkbox" ${PDF.sel.has(p.i)?"checked":""} onchange="pdfSel(${p.i},this.checked)">
+    <span style="min-width:260px">📂 <b>${esc(p.nombre)}</b></span><span class="muted" style="min-width:80px">${p.n} temas${p.esperadas && p.esperadas!==p.n?` (de ${p.esperadas})`:""}</span>
+    <span class="muted" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${esc(p.ejemplo.join(" · "))}</span></label>`).join("");
+  const n = PDF.pls.filter(p=>PDF.sel.has(p.i)), tot = n.reduce((s,p)=>s+p.n,0);
+  $("pdf_sel").textContent = `${n.length} de ${PDF.pls.length} playlists marcadas · ${tot.toLocaleString("es")} temas`;
+}
+function pdfSel(i, on){ on ? PDF.sel.add(i) : PDF.sel.delete(i); pdfPintar(); }
+function pdfMarcar(on){ pdfVisibles().forEach(p => on ? PDF.sel.add(p.i) : PDF.sel.delete(p.i)); pdfPintar(); }
+async function pdfCrear(){
+  const idx = PDF.pls.filter(p=>PDF.sel.has(p.i)).map(p=>p.i);
+  if (!idx.length) { $("pdf_msg").innerHTML = '<span class="err">Marca al menos una playlist</span>'; return; }
+  const anadir = $("pdf_anadir").checked;
+  $("pdf_msg").innerHTML = '<span class="pill s-buscando">creando listas…</span>';
+  const r = await api("/api/pdf_crear", {token:PDF.token, indices:idx, anadir});
+  if (r.error) { $("pdf_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  $("pdf_msg").innerHTML = `<span class="ok">✔ ${r.archivos.length} listas creadas en la carpeta listas</span>`;
+  await cargarListas();
+  if (anadir) { showTab("desc"); await refresh(); const nuevos = new Set(r.archivos); S.tracks.filter(t=>nuevos.has(t.lista) && !t.final).forEach(t=>sel.add(t.id)); selOne(-1,false); render(); $("status").textContent = `${r.archivos.length} listas del PDF añadidas a descargas`; }
 }
 // --- vida de la ventana: latido, salida y cierre
 const CLIENT_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);

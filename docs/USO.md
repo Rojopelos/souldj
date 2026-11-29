@@ -62,6 +62,25 @@ modo el archivo se guarda con su **nombre original**.
 
 Pega una línea por tema (`Artista - Título`; se quitan solos los números tipo "1." o "02 -") o carga un CSV.
 Se reconocen las columnas habituales: `Artist`/`Artista`, `Title`/`Track Name`/`Título` y `Year`/`Release Date`.
+Una columna `Folder`/`Carpeta` (ruta con `/`) hace que cada tema se guarde en esa carpeta.
+
+### 📄 Importar PDF de playlists
+
+En la misma pantalla, **Importar PDF de playlists** recupera playlists desde un PDF: guías exportadas de Traktor o
+Rekordbox (cada playlist con su cabecera «PLAYLIST n / N PISTAS» y filas numeradas con BPM y duración) o cualquier PDF
+con líneas «Artista - Título».
+
+1. Elige el PDF. SoulDJ lo lee (un PDF de 600 páginas tarda unos 10 s) y muestra cada playlist con su número de temas.
+2. Marca las que quieras (hay filtro y «Marcar todas / Ninguna») y pulsa **Crear listas**.
+3. Se crea un CSV por playlist en `listas\` (`A-OLDies - Reco 2005.csv`) con la columna `Folder`, y si dejas marcado
+   **Añadir también al área de descargas**, pasan directamente a descargas con «Carpeta con nombre de la lista»
+   activada. Cada tema se descarga en `Descargas\A-OLDies\Reco 2005\` (y por año dentro, si lo tienes marcado; el
+   año se toma del nombre de la playlist).
+
+Las entradas se limpian para buscar mejor: se quitan BPM (`(125)`, `100 bpm`), tonos Camelot (`- 11B - 116`),
+números de pista, webs y etiquetas de pools (`[quality-dance-music.com]`, `(www…)`), `(320 kbps)` y restos de nombres
+de archivo; los textos en minúsculas pasan a «Tipo Título». La versión que tenías (p. ej. `(Funkymix)`) se mantiene,
+así que SoulDJ busca exactamente esa versión.
 
 ## 2 · Descargas
 

@@ -191,7 +191,8 @@
     <p class="muted" style="margin-top:0" id="mn_info"></p>
     <input type="text" id="mn_q" onkeydown="if(event.key==='Enter')buscarManual()">
     <p class="muted" style="font-size:12px">Edita la búsqueda: quita palabras que sobren (p. ej. «(Remix)»), prueba otro nombre del artista o solo el título. Los resultados se añaden a las versiones de este tema marcados como <span class="tagmanual">manual</span> y, al descargarlos, se guardan en su misma carpeta con su nombre.</p>
-    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('manual_modal')">Cancelar</button><button class="primary" onclick="buscarManual()">🔎 Buscar</button></div>
+    <div id="mn_estado" style="min-height:22px; margin:6px 0 10px"></div>
+    <div class="bar" style="justify-content:flex-end"><button class="small" id="mn_cancel" onclick="cerrarModal('manual_modal')">Cancelar</button><button class="primary" id="mn_go" onclick="buscarManual()">🔎 Buscar</button></div>
   </div>
 </div>
 <div id="claude_login" style="display:none; position:fixed; inset:0; z-index:51; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
@@ -850,14 +851,39 @@ function abrirManual(id){
   MANUAL_ID = id;
   $("mn_info").textContent = `${t.artist ? t.artist + " - " : ""}${t.title}${t.lista ? " · 📂 " + t.lista.replace(/\.csv$/i,"") : ""}`;
   $("mn_q").value = t.manual_q || (t.artist ? `${t.artist} - ${t.title}` : t.title);
+  clearInterval(MANUAL_T); $("mn_estado").innerHTML = ""; $("mn_q").disabled = $("mn_go").disabled = false; $("mn_cancel").textContent = "Cancelar";
   $("manual_modal").style.display = "flex";
   setTimeout(() => { $("mn_q").focus(); $("mn_q").select(); }, 50);
 }
+let MANUAL_T = null;
 async function buscarManual(){
   const q = $("mn_q").value.trim(); if (!q || MANUAL_ID == null) return;
   const r = await api("/api/buscar_manual", {id:MANUAL_ID, texto:q});
-  if (r.error) { $("mn_info").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
-  cerrarModal("manual_modal"); open.add(MANUAL_ID); refresh();
+  if (r.error) { $("mn_estado").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  const id = MANUAL_ID, t0 = Date.now();
+  const before = (S.tracks.find(x => x.id === id) || {results:[]}).results.length;
+  $("mn_q").disabled = $("mn_go").disabled = true; $("mn_cancel").textContent = "Cerrar";
+  open.add(id);
+  clearInterval(MANUAL_T);
+  MANUAL_T = setInterval(async () => {
+    S = await api("/api/estado"); render();
+    const t = S.tracks.find(x => x.id === id); if (!t) { clearInterval(MANUAL_T); return; }
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (t.status === "en cola" || t.status === "buscando") {
+      $("mn_estado").innerHTML = `<span class="spin"></span>${t.status === "buscando" ? `Buscando «${esc(q)}» en Soulseek…` : "En cola, empieza en cuanto termine lo que se está buscando…"} ${s}s`;
+      return;
+    }
+    clearInterval(MANUAL_T);
+    $("mn_q").disabled = $("mn_go").disabled = false; $("mn_cancel").textContent = "Cancelar";
+    const nuevos = t.results.length - before;
+    if (nuevos > 0) {
+      $("mn_estado").innerHTML = `<span class="ok">✔ ${nuevos} resultado${nuevos === 1 ? "" : "s"} nuevo${nuevos === 1 ? "" : "s"}: los tienes en las versiones del tema, marcados como manual.</span>`;
+      setTimeout(() => { if ($("manual_modal").style.display !== "none") { cerrarModal("manual_modal"); const row = $("tr"+id); if (row) row.scrollIntoView({block:"center", behavior:"smooth"}); } }, 1600);
+    } else {
+      $("mn_estado").innerHTML = `<span class="err">✖ Sin resultados para «${esc(q)}». Prueba a cambiar el texto (menos palabras, otro nombre del artista…).</span>`;
+      $("mn_q").focus(); $("mn_q").select();
+    }
+  }, 1000);
 }
 function mostrarNuevos(ids){
   // vista de todas las listas, sin filtros, y foco en la primera línea añadida

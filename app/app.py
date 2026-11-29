@@ -1116,12 +1116,19 @@ def find_track(tid):
     return None
 
 
+PRIORITY = []   # búsquedas manuales: pasan delante de la cola normal
+
+
 def worker():
     while True:
-        try:
-            job = JOBS.get(timeout=0.5)
-        except queue.Empty:
-            job = None
+        prio = False
+        if PRIORITY:
+            job, prio = PRIORITY.pop(0), True
+        else:
+            try:
+                job = JOBS.get(timeout=0.5)
+            except queue.Empty:
+                job = None
         try:
             if job is not None:
                 STATE["busy"] = True
@@ -1186,9 +1193,9 @@ def worker():
                     STATE["busy"] = True
                     run_batch(batch, ["--max-stale-time", str(WAIT_STALE_MS), "--max-retries", "3"])
         finally:
-            if job is not None:
+            if job is not None and not prio:
                 JOBS.task_done()
-            if JOBS.empty() and not PENDING and STATE["busy"]:
+            if JOBS.empty() and not PENDING and not PRIORITY and STATE["busy"]:
                 STATE["busy"] = False
                 STATE["current"] = ""
                 STATE["stop"] = False
@@ -2425,7 +2432,7 @@ class Handler(BaseHTTPRequestHandler):
             t["status"], t["error"] = "en cola", ""
             STATE["stop"] = False
             STATE["busy"] = True
-            JOBS.put(("manual", t["id"], texto))
+            PRIORITY.append(("manual", t["id"], texto))
             json_response(self, {"ok": True})
         elif p == "/api/buscar_libre":
             q = (b.get("texto") or "").strip()

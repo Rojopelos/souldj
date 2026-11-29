@@ -758,7 +758,8 @@ function explicaError(e){
   if (m) return `Código ${m[1]} = Sockseek se cerró con un error. Mira el log para ver el motivo exacto.`;
   if (/cola/i.test(e)) return "El usuario que comparte la canción tiene su cola de subidas llena. SoulDJ se queda esperando su turno (con la cuenta de espera, si está disponible) y lo reintenta solo; mientras, sigue con el resto.";
   if (/Falló con/.test(e)) return "La descarga desde ese usuario no salió bien. SoulDJ prueba automáticamente con la siguiente mejor copia.";
-  if (/Sin resultados/.test(e)) return "Soulseek no devolvió ningún archivo para esta búsqueda. Prueba la búsqueda manual con otro texto.";
+  if (/No se pudo conectar con el servidor de Soulseek/.test(e)) return "El servidor central de Soulseek no contestó al conectar (a veces está saturado o limita las conexiones). No es problema de tu cuenta ni del tema: pulsa ↻ en un rato.";
+    if (/Sin resultados/.test(e)) return "Soulseek no devolvió ningún archivo para esta búsqueda. Prueba la búsqueda manual con otro texto.";
   return "";
 }
 function errorHTML(t){
@@ -1052,7 +1053,9 @@ async function buscarManual(){
     clearInterval(MANUAL_T);
     $("mn_q").disabled = $("mn_go").disabled = false; $("mn_cancel").textContent = "Cancelar";
     const nuevos = res.nuevos || 0;
-    if (!nuevos && res.repetidos) {
+    if (res.error) {
+      $("mn_estado").innerHTML = `<span class="err">✖ ${esc(res.error)}</span>`;
+    } else if (!nuevos && res.repetidos) {
       $("mn_estado").innerHTML = `<span class="muted">ℹ Los ${res.repetidos} resultados de «${esc(q)}» ya estaban en las versiones del tema (marcados como manual). Prueba otro texto si buscas algo distinto.</span>`;
       $("mn_q").focus(); $("mn_q").select();
     } else if (nuevos > 0) {

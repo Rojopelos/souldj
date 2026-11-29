@@ -284,7 +284,10 @@ PREEMPT = {"tid": None}
 
 class Preempted(Exception):
     """Una búsqueda manual cortó esta búsqueda automática: se repite justo después."""
-LAST_LOG = {"p": "", "s": "", "c": "", "m": ""}   # último log de cada sesión, para enlazarlo desde los errores
+LAST_LOG = {"p": "", "s": "", "c": "", "m": ""}
+LAST_CONN = {"p": True, "s": True, "c": True, "m": True}   # False: la última vez Soulseek no respondió al conectar
+CONN = threading.local()   # CONN.ok: si la última llamada de este hilo pudo conectar con Soulseek
+SIN_CONEXION = "No se pudo conectar con el servidor de Soulseek (no responde ahora mismo). Vuelve a intentarlo en un rato."   # último log de cada sesión, para enlazarlo desde los errores
 
 
 SESSION = {"dual": True, "cola": True, "manual": True, "aviso": ""}
@@ -338,28 +341,59 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
     if lock:
         lock.acquire()
     key = PROC_KEY.get(rol, "p") if cuenta else "p"
+    sin_conexion = False
+    # la salida va a un archivo que se va leyendo: si Soulseek no responde al conectar, una búsqueda se corta en
+    # segundos en vez de quedarse reintentando hasta el tiempo máximo
+    salida = os.path.join(TMP_DIR, "out_%s_%s.txt" % (key, uuid.uuid4().hex[:6]))
     try:
-        p = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             stdin=subprocess.DEVNULL, creationflags=flags, env=env)
-        CURRENT_PROC[key] = p
-        if rol == "busqueda":
-            SEARCH_RUN["proc"] = p
-        try:
-            out, _ = p.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            out, _ = p.communicate()
-        finally:
-            CURRENT_PROC[key] = None
+        with open(salida, "wb") as fw:
+            p = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=fw, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, creationflags=flags, env=env)
+            CURRENT_PROC[key] = p
             if rol == "busqueda":
-                SEARCH_RUN["proc"] = None
+                SEARCH_RUN["proc"] = p
+            try:
+                inicio = time.time()
+                while p.poll() is None:
+                    time.sleep(0.5)
+                    if time.time() - inicio > timeout:
+                        p.kill()
+                        break
+                    if rol in ("busqueda", "manual"):
+                        try:
+                            with open(salida, "rb") as fr:
+                                fallos = fr.read().count(b"Failed to ensure Soulseek connection")
+                        except OSError:
+                            fallos = 0
+                        if fallos >= 3:
+                            sin_conexion = True
+                            p.kill()
+                            break
+                try:
+                    p.wait(10)
+                except Exception:
+                    pass
+            finally:
+                CURRENT_PROC[key] = None
+                if rol == "busqueda":
+                    SEARCH_RUN["proc"] = None
+        with open(salida, "rb") as fr:
+            out = fr.read()
     finally:
         if lock:
             lock.release()
+        try:
+            os.remove(salida)
+        except OSError:
+            pass
+    LAST_CONN[key] = not sin_conexion
+    CONN.ok = not sin_conexion
     text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", decode(out or b""))
     shown = [c if c != (cuenta[1] if cuenta else None) else "********" for c in cmd]
     LAST_LOG[key] = log_write(label, "CMD: " + " ".join('"%s"' % c if " " in c else c for c in shown) + "\nRC: %s\n\n" % p.returncode + text)
-    if cuenta and re.search(r"login failed|invalidpass|invalid password|invalidusername", text, re.I):
+    # solo un fallo de credenciales (nombre ocupado por otra persona, contraseña distinta) retira la cuenta auxiliar;
+    # un servidor que no responde no es culpa de la cuenta
+    if cuenta and re.search(r"invalidpass|invalid password|invalidusername|invalid username|wrong password", text, re.I):
         # la cuenta auxiliar no sirve (p. ej. el nombre ya es de otra persona): se vuelve a tu cuenta, por turnos
         if rol == "busqueda":
             SESSION["dual"] = False
@@ -756,14 +790,18 @@ def do_search(t):
             "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
     SEARCH_RUN["tid"] = t["id"]
     try:
-        rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=180, rol="busqueda")
+        rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=90, rol="busqueda")
     finally:
         SEARCH_RUN["tid"] = None
     if PREEMPT["tid"] == t["id"]:
         PREEMPT["tid"] = None
         t["status"], t["error"] = "pendiente", ""
         raise Preempted()
-    if "login failed" in out.lower():
+    if not getattr(CONN, "ok", True):
+        t["status"], t["error"] = "error", SIN_CONEXION
+        t["log"] = os.path.basename(LAST_LOG["s" if aux_enabled("busqueda") else "p"])
+        return
+    if re.search(r"invalidpass|invalid password|invalidusername", out, re.I):
         t["status"] = "error"
         t["error"] = "No pudo entrar en Soulseek: " + out.strip().splitlines()[-1][:200]
         return
@@ -813,7 +851,12 @@ def do_search_manual(t, texto):
     STATE["cur_manual"] = "Buscando a mano: %s" % texto
     args = [texto, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
             "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
-    rc, out = run_sockseek(args, "busqueda manual %s" % texto, timeout=180, rol="manual" if SESSION["manual"] else "busqueda")
+    rc, out = run_sockseek(args, "busqueda manual %s" % texto, timeout=90, rol="manual" if SESSION["manual"] else "busqueda")
+    if not getattr(CONN, "ok", True):
+        if t["status"] == "buscando":
+            t["status"] = prev
+        t["manual_res"] = {"n": t.get("manual_res", {}).get("n", 0) + 1, "nuevos": 0, "repetidos": 0, "error": SIN_CONEXION}
+        return
     raw = parse_results(out)
     known = {(r.get("user"), r.get("filename")) for r in t["results"]}
     base_idx = max([r["idx"] for r in t["results"]] + [-1]) + 1

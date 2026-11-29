@@ -21,6 +21,8 @@
     "No encuentro ese archivo descargado.": "Can't find that downloaded file.", "El archivo ya no está en su carpeta (¿se movió o se borró?).": "The file is no longer in its folder (moved or deleted?).", "Escribe un nombre.": "Type a name.", "Ya hay un archivo con ese nombre en la carpeta.": "There's already a file with that name in the folder.",
     "No encuentro el archivo en su carpeta (¿se movió o renombró fuera de SoulDJ?)": "Can't find the file in its folder (moved or renamed outside SoulDJ?)",
     "El archivo está en uso por otro programa; vuelve a pulsar ▶ en unos segundos": "The file is in use by another program; press ▶ again in a few seconds",
+    "No se pudo conectar con el servidor de Soulseek (no responde ahora mismo). Vuelve a intentarlo en un rato.": "Couldn't connect to the Soulseek server (it isn't responding right now). Try again in a while.",
+    "El servidor central de Soulseek no contestó al conectar (a veces está saturado o limita las conexiones). No es problema de tu cuenta ni del tema: pulsa ↻ en un rato.": "The central Soulseek server didn't answer when connecting (sometimes it's overloaded or limits connections). It's not your account or the track: press ↻ in a while.",
     "ver log": "view log", "Ver log": "View log", "Buscar a mano": "Search manually", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
     "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
     "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",
@@ -214,6 +216,7 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^✖ No se pudo conectar con el servidor de Soulseek \(no responde ahora mismo\)\. Vuelve a intentarlo en un rato\.$/, "✖ Couldn't connect to the Soulseek server (it isn't responding right now). Try again in a while."],
     [/^✔ Renombrado a (.+)$/, "✔ Renamed to $1"],
     [/^No se pudo renombrar \(¿se está reproduciendo o lo tiene abierto otro programa\?\): (.*)$/, "Couldn't rename (is it playing or open in another program?): $1"],
     [/^descargadas (\d+) versiones$/, "$1 versions downloaded"],

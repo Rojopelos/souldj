@@ -1,5 +1,7 @@
 # Generación de listas con IA
 
+**Español** · [English](en/AI.md)
+
 SoulDJ no trae un modelo de IA propio. Delega la investigación en **Claude Code**, la herramienta de línea de comandos
 de Anthropic, mediante una skill incluida en el repositorio: [`skill/souldj-listas/SKILL.md`](../skill/souldj-listas/SKILL.md).
 
@@ -52,9 +54,9 @@ En **Origen → IA → Estado de la IA**, la app consulta `GET /api/ia_estado`:
 
 | Comprobación | Cómo se detecta |
 | --- | --- |
-| Claude Code instalado | `claude` en el PATH, o `%USERPROFILE%\.local\bin\claude.exe`, o `%APPDATA%\npm\claude.cmd`; versión con `claude --version` |
+| Claude Code instalado | Ruta indicada a mano, `claude` en el PATH (también el del registro de Windows), rutas habituales (`~/.local/bin`, npm, Homebrew, extensión de VS Code/Cursor, versión de la app de escritorio) y, al pulsar *Comprobar*, una búsqueda por la carpeta de usuario; versión con `claude --version` |
 | Sesión iniciada | `claude auth status` devuelve `loggedIn: true`. En versiones antiguas sin ese comando, se mira `~/.claude/.credentials.json`, `~/.claude.json` o `ANTHROPIC_API_KEY` |
-| Skill instalada | Existe `%USERPROFILE%\.claude\skills\souldj-listas\SKILL.md` |
+| Skill instalada | Existe `~/.claude/skills/souldj-listas/SKILL.md` |
 
 Si falta la skill, el botón **Instalar skill** (`POST /api/ia_instalar_skill`) la copia desde `skill\` de la carpeta
 de SoulDJ.
@@ -72,11 +74,13 @@ Sin argumentos, la skill procesa todas las peticiones pendientes, es decir, las 
 funciona desde la app de escritorio de Claude si le das acceso a la carpeta y subes la skill en
 *Ajustes → Capacidades → Skills*.
 
-## Costes
+## Inicio de sesión
 
 Si no hay sesión, al pulsar **⚡ Generar con Claude** (o si Claude responde «Not logged in») se abre la ventana
 **Inicia sesión en Claude**: el botón *Iniciar sesión* lanza `claude auth login` en una consola, que abre el navegador.
 La ventana se cierra sola al detectar la sesión y la petición se genera a continuación.
+
+## Costes
 
 La generación usa tu plan de Claude (Pro/Max) o tus créditos de API, según cómo hayas iniciado sesión en Claude Code.
 Una lista de 5 años × 20 temas implica varias decenas de búsquedas web.

@@ -12,7 +12,7 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,
@@ -24,8 +24,15 @@ APP_INFO = {
     "donar_url": "https://buymeacoffee.com/rojopelos",
     "donar_importe": 10,
 }
-FROZEN = getattr(sys, "frozen", False)   # True en SoulDJ.exe (PyInstaller)
-if FROZEN:
+FROZEN = getattr(sys, "frozen", False)   # True en SoulDJ.exe / SoulDJ.app (PyInstaller)
+SOCKSEEK_BIN = "sockseek.exe" if os.name == "nt" else "sockseek"
+if FROZEN and os.name != "nt":
+    # macOS / Linux: el programa puede estar en una carpeta de solo lectura (/Applications, /opt...);
+    # los datos, la cuenta y Sockseek van en ~/SoulDJ con la misma estructura que en Windows.
+    BASE_DIR = os.path.join(os.path.expanduser("~"), "SoulDJ")
+    APP_DIR = os.path.join(BASE_DIR, "app")
+    RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
+elif FROZEN:
     # Instalado: SoulDJ.exe está en la carpeta de instalación; los datos van en <instalación>\app (misma
     # estructura que la versión de código) y la interfaz, iconos y skill vienen dentro del ejecutable.
     BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
@@ -48,7 +55,7 @@ AUDIO_EXT = {".mp3", ".flac", ".wav", ".aiff", ".aif", ".m4a", ".ogg", ".opus", 
 LOSSLESS = {".flac", ".wav", ".aiff", ".aif", ".alac"}
 
 DEFAULT_CONFIG = {
-    "sockseek": os.path.join(BASE_DIR, "sockseek.exe"),
+    "sockseek": os.path.join(BASE_DIR, SOCKSEEK_BIN),
     "carpeta_descargas": os.path.join(os.path.expanduser("~"), "Music", "SoulDJ") if FROZEN else os.path.join(BASE_DIR, "Descargas Auto"),
     "puerto_soulseek": 50001,
     "puerto_web": 8765,
@@ -417,7 +424,7 @@ def restore_session():
             with open(LIBRE_PATH, encoding="utf-8") as f:
                 libre = json.load(f)
             for t in libre:
-                if t["status"] in ("buscando", "descargando", "en cola"):
+                if t["status"] in ("buscando", "descargando", "en cola", "esperando cola"):
                     t["status"] = "encontrado" if t.get("results") else "pendiente"
                 t.pop("prog", None)
                 for r in t.get("results", []):
@@ -500,7 +507,7 @@ def load_list(name):
                             r["vkey"] = version_key(r.get("cat", "plain"), r["base"], t["title"])
                     if o.get("interrumpido"):
                         t["interrumpido"] = True
-                    if t["status"] in ("buscando", "descargando", "en cola"):
+                    if t["status"] in ("buscando", "descargando", "en cola", "esperando cola"):
                         t["status"] = "pendiente"
                         t["interrumpido"] = True
                     t.pop("prog", None)
@@ -534,7 +541,7 @@ def load_list(name):
     return "ok"
 
 
-ACTIVE_STATES = ("buscando", "descargando", "en cola")
+ACTIVE_STATES = ("buscando", "descargando", "en cola", "esperando cola")
 
 
 def unload_list(name):
@@ -677,6 +684,40 @@ ERRORS_ES = [
 ]
 
 
+QUEUE_ERRORS = ("too many files", "too many megabytes", "queue", "stale", "timed out", "cola llena", "quedó parada", "tiempo de espera")
+WAITING = []          # temas que solo se pueden conseguir esperando la cola de un usuario
+WAIT_RETRY_S = 300    # cada cuánto se reintenta (cuando no hay más descargas pendientes)
+WAIT_STALE_MS = 900000  # en esos intentos se espera hasta 15 min sin progreso antes de rendirse
+
+
+def is_queue_error(text):
+    low = (text or "").lower()
+    return any(k in low for k in QUEUE_ERRORS)
+
+
+def start_waiting(t, cands):
+    """Último recurso: si solo quedan usuarios con la cola llena, esperamos en la del mejor. Mejor tarde que nunca."""
+    if not cands:
+        return False
+    r = cands[0]
+    t["status"] = "esperando cola"
+    t["espera"] = {"idx": r["idx"], "user": r.get("user"), "intentos": t.get("espera", {}).get("intentos", 0),
+                   "proximo": time.time() + 30}
+    t["error"] = ("Todas las fuentes tienen la cola llena: SoulDJ esperará el turno de %s y lo reintentará cada %d min "
+                  "cuando no haya otras descargas." % (r.get("user") or "?", WAIT_RETRY_S // 60))
+    if t not in WAITING:
+        WAITING.append(t)
+    return True
+
+
+def queue_candidates(t, vkey=None):
+    """Copias que fallaron solo porque el usuario estaba ocupado, de mejor a peor."""
+    c = [x for x in t["results"] if x.get("cola") and (vkey is None or x.get("vkey") == vkey)
+         and (vkey is not None or x["cat"] in AUTO_RANK or x.get("requested"))]
+    c.sort(key=lambda x: (AUTO_RANK.get(x["cat"], 9), -(x.get("bitrate") or 0), x.get("order", 0)))
+    return c
+
+
 def explain_error(text):
     low = text.lower()
     for k, v in ERRORS_ES:
@@ -765,10 +806,11 @@ def monitor_progress(tmp, batch, done_flag):
     STATE["speed"] = 0
 
 
-def run_batch():
+def run_batch(batch=None, extra=None):
     """Descarga varias canciones a la vez con una sola sesión de sockseek."""
-    batch = PENDING[:CFG.get("descargas_simultaneas", 3)]
-    del PENDING[:len(batch)]
+    if batch is None:
+        batch = PENDING[:CFG.get("descargas_simultaneas", 3)]
+        del PENDING[:len(batch)]
     if not batch:
         return
     tmp = os.path.join(TMP_DIR, uuid.uuid4().hex[:8])
@@ -787,7 +829,8 @@ def run_batch():
     mon.start()
     try:
         rc, out = run_sockseek([lst, "--input-type", "list", "-o", tmp, "--no-skip-existing", "--no-write-index",
-                                "--concurrent-jobs", str(len(batch))], "descarga x%d %s" % (len(batch), names[:40]), timeout=3600)
+                                "--concurrent-jobs", str(len(batch))] + (extra or []),
+                               "descarga x%d %s" % (len(batch), names[:40]), timeout=3600 + (WAIT_STALE_MS // 1000 if extra else 0))
     except Exception:
         log_write("excepcion", traceback.format_exc())
     done_flag["v"] = True
@@ -815,8 +858,24 @@ def run_batch():
             if match:
                 used.add(match)
                 place_file(t, r, match)
+                t.pop("espera", None)
+                if t in WAITING:
+                    WAITING.remove(t)
             else:
                 why = error_for(out, r)
+                if is_queue_error(why):
+                    r["cola"] = True
+                if auto == "espera":
+                    # sigue en la cola del usuario: se vuelve a intentar más tarde
+                    esp = t.setdefault("espera", {})
+                    esp["intentos"] = esp.get("intentos", 0) + 1
+                    esp["proximo"] = time.time() + WAIT_RETRY_S
+                    t["status"] = "esperando cola"
+                    t["error"] = ("Esperando la cola de %s (intento %d, %s). Próximo intento en %d min."
+                                  % (r.get("user") or "?", esp["intentos"], why, WAIT_RETRY_S // 60))
+                    if t not in WAITING:
+                        WAITING.append(t)
+                    continue
                 if r.get("user"):
                     BAD_USERS.add(r["user"])
                     # el resto de copias de ese mismo usuario fallarían igual (cola llena, desconectado...)
@@ -841,6 +900,8 @@ def queue_best(t):
     """Elige la mejor versión original aún no probada y la pone en la cola de descargas."""
     tried = t.setdefault("tried", [])
     if t.get("intentos", 0) >= 6:
+        if start_waiting(t, queue_candidates(t)):
+            return True
         t["error"] = (t.get("error") or "") + " Probadas 6 fuentes; pulsa Reintentar más tarde o elige otra versión."
         return False
     pool = [x for x in t["results"] if x["idx"] not in tried]
@@ -853,6 +914,8 @@ def queue_best(t):
             t["status"] = "solo versiones" if t["results"] else t["status"]
             t["error"] = "No hay versión original; elige una de la lista" if t["results"] else t["error"]
         elif t["status"] == "error":
+            if start_waiting(t, queue_candidates(t)):
+                return True
             t["error"] = (t.get("error") or "") + " Han fallado todas las fuentes de la versión original; pulsa ↻ para reintentar o elige otra versión."
         return False
     tried.append(best["idx"])
@@ -868,12 +931,14 @@ def queue_group(t, vkey, front=False):
     tried = t.setdefault("tried_group", [])
     t["intentos_grupo"] = t.get("intentos_grupo", 0)
     if t["intentos_grupo"] >= 6:
+        if start_waiting(t, queue_candidates(t, vkey)):
+            return True
         t["error"] = (t.get("error") or "") + " Probadas 6 copias de esa versión."
         return False
     pref = "." + CFG["formato_preferido"].lower()
     cands = [x for x in t["results"] if x.get("vkey") == vkey and x["idx"] not in tried]
     if not cands:
-        return False
+        return start_waiting(t, queue_candidates(t, vkey)) if tried else False
     # Primero usuarios que no han fallado, después formato preferido y calidad
     cands.sort(key=lambda r: (1 if r.get("user") in BAD_USERS else 0, 0 if r["ext"] == pref else 1,
                               -(r["bitrate"] or (320 if r["ext"] in LOSSLESS else 0)), r["order"]))
@@ -960,10 +1025,25 @@ def worker():
             # lanza descargas cuando hay suficientes o ya no quedan búsquedas pendientes
             if STATE["stop"]:
                 PENDING.clear()
+                for t in WAITING:
+                    t["status"], t["error"] = "error", "Espera en cola cancelada (pulsa ↻ para reintentar)."
+                WAITING.clear()
             elif PENDING and (len(PENDING) >= CFG.get("descargas_simultaneas", 3) or JOBS.empty()
                               or any(a is not True for _, _, a in PENDING)):
                 STATE["busy"] = True
                 run_batch()
+            elif WAITING and JOBS.empty() and not PENDING:
+                due = [t for t in WAITING if t.get("espera", {}).get("proximo", 0) <= time.time()
+                       and t["status"] == "esperando cola"][:CFG.get("descargas_simultaneas", 3)]
+                if due:
+                    batch = []
+                    for t in due:
+                        WAITING.remove(t)
+                        r = next((x for x in t["results"] if x["idx"] == t["espera"]["idx"]), None)
+                        if r:
+                            batch.append((t, r, "espera"))
+                    STATE["busy"] = True
+                    run_batch(batch, ["--max-stale-time", str(WAIT_STALE_MS), "--max-retries", "3"])
         finally:
             if job is not None:
                 JOBS.task_done()
@@ -1796,9 +1876,8 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}") if n else {}
 
-    def send_audio(self, tid):
-        t = find_track(tid)
-        path = None
+    def send_audio(self, tid, path=None):
+        t = find_track(tid) if tid is not None else None
         if t:
             path = t.get("final_path")
             if not path or not os.path.exists(path):
@@ -1883,9 +1962,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def _do_GET(self):
         p = urlparse(self.path).path
-        m = re.match(r"^/audio/(\d+)$", p)
+        m = re.match(r"^/audio/(x?)(\d+)$", p)
         if m:
-            return self.send_audio(int(m.group(1)))
+            if m.group(1):
+                i = int(m.group(2))
+                return self.send_audio(None, EXT_FILES[i] if i < len(EXT_FILES) else None)
+            return self.send_audio(int(m.group(2)))
         if p in ("/sw.js", "/manifest.webmanifest") or p.startswith("/static/"):
             return self.send_static(p)
         if p == "/":
@@ -2164,21 +2246,43 @@ class Handler(BaseHTTPRequestHandler):
             save_config()
             json_response(self, {"ok": True})
         elif p == "/api/examinar":
-            res = {"ruta": None}
-            def pick_dir():
-                try:
-                    import tkinter as tk
-                    from tkinter import filedialog
-                    root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
-                    res["ruta"] = filedialog.askdirectory(initialdir=CFG["carpeta_descargas"], title="Carpeta de descargas") or None
-                    root.destroy()
-                except Exception as e:
-                    res["error"] = str(e)
-            th = threading.Thread(target=pick_dir); th.start(); th.join(300)
-            if res.get("ruta"):
-                CFG["carpeta_descargas"] = os.path.normpath(res["ruta"])
+            err = None
+            try:
+                ruta = pick_folder("Carpeta de descargas", CFG["carpeta_descargas"])
+            except Exception as ex:
+                ruta, err = None, str(ex)
+            if ruta:
+                CFG["carpeta_descargas"] = os.path.normpath(ruta)
                 save_config()
-            json_response(self, {"ok": True, "ruta": CFG["carpeta_descargas"], "error": res.get("error")})
+            json_response(self, {"ok": True, "ruta": CFG["carpeta_descargas"], "error": err})
+        elif p == "/api/pl_carpeta":
+            try:
+                ruta = pick_folder("Reproducir carpeta", CFG.get("ultima_carpeta_pl") or CFG["carpeta_descargas"])
+            except Exception as ex:
+                return json_response(self, {"error": str(ex)})
+            if not ruta:
+                return json_response(self, {"cancelado": True})
+            CFG["ultima_carpeta_pl"] = ruta
+            save_config()
+            files = []
+            for root, dirs, fs in os.walk(ruta):
+                dirs.sort(key=str.lower)
+                files += [os.path.join(root, f) for f in sorted(fs, key=str.lower) if f.lower().endswith(PLAYABLE)]
+                if len(files) > 5000:
+                    break
+            if not files:
+                return json_response(self, {"error": "No hay archivos de audio en esa carpeta."})
+            json_response(self, {"carpeta": ruta, "pistas": player_files(files)})
+        elif p == "/api/pl_archivo":
+            try:
+                ruta = pick_file("Reproducir archivo", CFG.get("ultima_carpeta_pl") or CFG["carpeta_descargas"])
+            except Exception as ex:
+                return json_response(self, {"error": str(ex)})
+            if not ruta:
+                return json_response(self, {"cancelado": True})
+            CFG["ultima_carpeta_pl"] = os.path.dirname(ruta)
+            save_config()
+            json_response(self, {"pistas": player_files([ruta])})
         elif p == "/api/limpiar_completados":
             with LOCK:
                 n = 0
@@ -2329,6 +2433,66 @@ def open_app_window(url):
     webbrowser.open(url)
 
 
+def _pick(kind, title, initial):
+    """Selector nativo de carpeta o archivo. macOS: AppleScript; Linux: zenity/kdialog si existen; si no, tkinter."""
+    initial = initial if initial and os.path.isdir(initial) else os.path.expanduser("~")
+    if sys.platform == "darwin":
+        what = "choose folder" if kind == "dir" else "choose file"
+        script = 'POSIX path of (%s with prompt "%s" default location POSIX file "%s")' % (what, title.replace('"', ""), initial)
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+        return r.stdout.strip() or None
+    if sys.platform.startswith("linux"):
+        if shutil.which("zenity"):
+            args = ["zenity", "--file-selection", "--title", title, "--filename", initial.rstrip("/") + "/"]
+            if kind == "dir":
+                args.append("--directory")
+            r = subprocess.run(args, capture_output=True, text=True, timeout=600)
+            return r.stdout.strip() or None
+        if shutil.which("kdialog"):
+            args = ["kdialog", "--getexistingdirectory" if kind == "dir" else "--getopenfilename", initial, "--title", title]
+            r = subprocess.run(args, capture_output=True, text=True, timeout=600)
+            return r.stdout.strip() or None
+    res = {"ruta": None}
+    def run():
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
+            if kind == "dir":
+                res["ruta"] = filedialog.askdirectory(initialdir=initial, title=title) or None
+            else:
+                res["ruta"] = filedialog.askopenfilename(initialdir=initial, title=title, filetypes=[
+                    ("Audio", "*.mp3 *.flac *.wav *.m4a *.aiff *.aif *.ogg *.opus"), ("*", "*.*")]) or None
+            root.destroy()
+        except Exception as e:
+            res["error"] = str(e)
+    th = threading.Thread(target=run)
+    th.start()
+    th.join(600)
+    if res.get("error"):
+        raise RuntimeError(res["error"])
+    return res["ruta"]
+
+
+def pick_folder(title, initial=None):
+    return _pick("dir", title, initial)
+
+
+def pick_file(title, initial=None):
+    return _pick("file", title, initial)
+
+
+EXT_FILES = []   # archivos que el reproductor puede abrir fuera de las listas (Reproducir carpeta / archivo)
+PLAYABLE = (".mp3", ".flac", ".wav", ".m4a", ".aiff", ".aif", ".ogg", ".opus")
+
+
+def player_files(paths):
+    EXT_FILES.clear()
+    EXT_FILES.extend(paths)
+    return [{"id": "x%d" % i, "nombre": os.path.splitext(os.path.basename(p))[0], "ext": os.path.splitext(p)[1][1:].upper(),
+             "carpeta": os.path.basename(os.path.dirname(p))} for i, p in enumerate(paths)]
+
+
 def open_folder_front(path):
     """Abre la carpeta en el Explorador y trae su ventana al frente (SoulDJ corre en segundo plano y Windows
     no deja que una ventana nueva le quite el foco a la aplicación activa)."""
@@ -2477,7 +2641,9 @@ def watchdog():
 
 def selftest():
     """Comprobación del ejecutable (la usa la compilación automática): carga todo y analiza un audio de prueba."""
-    out = {"version": APP_VERSION, "frozen": FROZEN, "index": os.path.isfile(os.path.join(RES_DIR, "index.html")),
+    ensure_sockseek()
+    out = {"version": APP_VERSION, "frozen": FROZEN, "platform": sys.platform, "index": os.path.isfile(os.path.join(RES_DIR, "index.html")),
+           "sockseek": os.path.isfile(CFG["sockseek"]),
            "skill": os.path.isfile(os.path.join(SKILL_BUNDLED, "SKILL.md"))}
     try:
         import numpy as np, soundfile as sf
@@ -2494,13 +2660,35 @@ def selftest():
     except Exception as e:
         out["error"] = repr(e)
         out["ok"] = False
-    with open(os.path.join(BASE_DIR, "selftest.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(sys.executable)) if FROZEN else BASE_DIR, "selftest.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1, default=str)
     os._exit(0 if out["ok"] else 1)
 
 
+def ensure_sockseek():
+    """macOS/Linux empaquetado: copia el Sockseek incluido a ~/SoulDJ (ahí se guarda también sockseek.conf)."""
+    if not FROZEN or os.name == "nt":
+        return
+    src = os.path.join(RES_DIR, SOCKSEEK_BIN)
+    dst = os.path.join(BASE_DIR, SOCKSEEK_BIN)
+    try:
+        if os.path.isfile(src) and (not os.path.isfile(dst) or os.path.getsize(src) != os.path.getsize(dst)):
+            os.makedirs(BASE_DIR, exist_ok=True)
+            shutil.copy2(src, dst)
+        if os.path.isfile(dst):
+            os.chmod(dst, 0o755)
+            if sys.platform == "darwin":
+                subprocess.run(["xattr", "-d", "com.apple.quarantine", dst], capture_output=True)
+        if not os.path.isfile(CFG["sockseek"]) and os.path.isfile(dst):
+            CFG["sockseek"] = dst
+            save_config()
+    except Exception:
+        log_write("sockseek", traceback.format_exc())
+
+
 def main():
     fix_std_streams()
+    ensure_sockseek()
     if "--selftest" in sys.argv:
         selftest()
     from_protocol = any(str(x).lower().startswith("souldj:") for x in sys.argv[1:])
@@ -2513,7 +2701,7 @@ def main():
     hide_console()
     register_protocol()
     if not os.path.exists(CFG["sockseek"]):
-        print("No encuentro sockseek.exe en", CFG["sockseek"], "- edita app\\config.json")
+        print("No encuentro Sockseek en", CFG["sockseek"], "- edita app/config.json")
     restore_session()
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print("SoulDJ funcionando en", url)

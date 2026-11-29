@@ -1,21 +1,35 @@
 # Instalación
 
+**Español** · [English](en/INSTALLATION.md)
+
 ## Requisitos
 
 | Componente | Para qué | Obligatorio |
 | --- | --- | --- |
-| Windows 10/11 de 64 bits | SoulDJ.exe y el instalador | Sí |
+| Windows 10/11 (64 bits), macOS 12+ con Apple Silicon (M1–M4) o Linux x64 (glibc 2.35+, p. ej. Ubuntu 22.04) | Ejecutar SoulDJ | Sí |
 | Cuenta de Soulseek | Conectarse a la red (se crea sola al entrar con un usuario nuevo) | Sí |
-| Google Chrome o Microsoft Edge | Ventana de la aplicación y reproductor | Sí |
+| Google Chrome, Microsoft Edge o Brave | Ventana de la aplicación y reproductor (con otro navegador funciona en una pestaña) | Recomendado |
 | [Claude Code](https://code.claude.com) con cuenta de Claude (Pro/Max) | Generar listas de éxitos con IA | No |
 
-Python, Sockseek y las librerías de análisis (librosa, mutagen) **van incluidos** en el instalador.
+Python, Sockseek y las librerías de análisis (librosa, mutagen, pypdf) **van incluidos**.
 
-## Instalar
+## Descargas
 
-1. Descarga **[SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe)**.
-2. Ábrelo. Si aparece SmartScreen, pulsa *Más información → Ejecutar de todas formas* (el instalador no está firmado).
-3. Elige la carpeta (por defecto `%LOCALAPPDATA%\Programs\SoulDJ`, no necesita administrador) y las opciones:
+Desde [Releases](https://github.com/Rojopelos/souldj/releases/latest):
+
+| Sistema | Archivo |
+| --- | --- |
+| Windows | [SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe) |
+| macOS (Apple Silicon) | [SoulDJ-macOS-AppleSilicon.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg) |
+| Linux x64 | [SoulDJ-Linux-x64.tar.gz](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz) |
+
+Los Mac con procesador Intel pueden usar SoulDJ [desde el código](#ejecutar-desde-el-código).
+
+## Instalar en Windows
+
+1. Ejecuta **SoulDJ-Setup.exe**. Si aparece SmartScreen, pulsa *Más información → Ejecutar de todas formas* (el
+   instalador no está firmado).
+2. Elige la carpeta (por defecto `%LOCALAPPDATA%\Programs\SoulDJ`, no necesita administrador) y las opciones:
 
    | Opción | Qué hace |
    | --- | --- |
@@ -23,13 +37,36 @@ Python, Sockseek y las librerías de análisis (librosa, mutagen) **van incluido
    | Skill de IA «souldj-listas» | La copia a `%USERPROFILE%\.claude\skills\souldj-listas` para que Claude Code pueda generar listas. |
    | Instalar Claude Code | Ejecuta el instalador oficial (`irm https://claude.ai/install.ps1 \| iex`). Desmarcada por defecto. |
 
-4. Al terminar, marca **Abrir SoulDJ**. La primera vez te pide la cuenta de Soulseek; el botón 🎲 genera un usuario y
+3. Al terminar, marca **Abrir SoulDJ**. La primera vez te pide la cuenta de Soulseek; el botón 🎲 genera un usuario y
    una contraseña nuevos.
 
 > ¿Ya usabas SoulDJ desde el código en `C:\SOULSEEK`? Elige esa carpeta en el instalador: SoulDJ.exe usa la misma
 > estructura (`app\config.json`, `app\estado`, `listas`, `peticiones`, `sockseek.conf`) y conserva todo.
 
+## Instalar en macOS
+
+1. Abre **SoulDJ-macOS-AppleSilicon.dmg** y arrastra **SoulDJ** a **Aplicaciones**.
+2. La primera vez, en Aplicaciones, haz **clic derecho sobre SoulDJ → Abrir → Abrir** (la app no está firmada por
+   Apple). Si macOS sigue bloqueándola: *Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente*.
+3. Tus datos, la cuenta y Sockseek se guardan en `~/SoulDJ`.
+4. La skill de IA se instala desde la propia app (*Origen → IA → Instalar skill*). Claude Code:
+   `curl -fsSL https://claude.ai/install.sh | bash`.
+
+## Instalar en Linux
+
+```
+tar -xzf SoulDJ-Linux-x64.tar.gz
+cd SoulDJ
+./instalar.sh     # opcional: añade SoulDJ al menú de aplicaciones
+./SoulDJ
+```
+
+Los datos, la cuenta y Sockseek se guardan en `~/SoulDJ`. Para el selector de carpetas se usa `zenity` o `kdialog` si
+están instalados. Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`.
+
 ## Estructura en disco
+
+En Windows, en la carpeta de instalación; en macOS y Linux, en `~/SoulDJ` (el programa va aparte).
 
 ```
 <carpeta de instalación>\
@@ -42,30 +79,39 @@ Python, Sockseek y las librerías de análisis (librosa, mutagen) **van incluido
 └─ informe_<lista>.csv             Informe de cada lista
 ```
 
-Las descargas van por defecto a `Música\SoulDJ` (se cambia en *Área de descargas → Carpeta de descargas*).
+Las descargas van por defecto a la carpeta `Música/SoulDJ` de tu usuario (se cambia en *Área de descargas → Carpeta de descargas*).
 
 ## Actualizar
 
-Descarga el nuevo `SoulDJ-Setup.exe` y ejecútalo: instala encima, en la misma carpeta, y respeta tu configuración,
-tus listas, tu cuenta y tus descargas. Si SoulDJ está abierto, el instalador lo cierra.
+- **Windows**: ejecuta el nuevo `SoulDJ-Setup.exe`. Instala encima y respeta tu configuración, tus listas, tu cuenta y
+  tus descargas. Si SoulDJ está abierto, el instalador lo cierra.
+- **macOS**: sustituye SoulDJ en Aplicaciones por el del nuevo `.dmg`.
+- **Linux**: descomprime el nuevo `.tar.gz` encima del anterior.
+
+Los datos (`~/SoulDJ` en macOS/Linux) no se tocan.
 
 ## Desinstalar
 
-*Configuración de Windows → Aplicaciones → SoulDJ → Desinstalar*. Se borra el programa, pero se conservan tus datos
-(`app\config.json`, `app\estado`, `listas`, `sockseek.conf`) y las descargas; bórralos a mano si quieres. La skill de
-IA y Claude Code se quitan por separado.
+- **Windows**: *Configuración → Aplicaciones → SoulDJ → Desinstalar*.
+- **macOS**: arrastra SoulDJ de Aplicaciones a la papelera.
+- **Linux**: borra la carpeta de SoulDJ y `~/.local/share/applications/souldj.desktop`.
+
+Se borra el programa, pero se conservan tus datos (`app/config.json`, `app/estado`, `listas`, `sockseek.conf`; en
+macOS/Linux, `~/SoulDJ`) y las descargas; bórralos a mano si quieres. La skill de IA y Claude Code se quitan por
+separado.
 
 ## Cómo se compila (para desarrolladores)
 
-Cada cambio en `main` lanza [GitHub Actions](../.github/workflows/build.yml) en Windows:
+Cada cambio en `main` lanza [GitHub Actions](../.github/workflows/build.yml) en Windows, macOS y Linux:
 
 1. Instala Python 3.12, PyInstaller y `requirements.txt`.
-2. Descarga la última versión de Windows de Sockseek.
-3. Compila `SoulDJ.exe` con PyInstaller (`--windowed --onedir`, incluye `index.html`, `static/` y la skill).
-4. Ejecuta `SoulDJ.exe --selftest`: carga la interfaz y la skill y analiza un audio sintético a 124 BPM. Si falla, no
+2. Descarga la última versión de Sockseek para cada sistema.
+3. Compila SoulDJ con PyInstaller (`--windowed --onedir`, incluye `index.html`, `static/`, la skill y, en macOS/Linux,
+   Sockseek).
+4. Ejecuta `SoulDJ --selftest`: carga la interfaz y la skill y analiza un audio sintético a 124 BPM. Si falla, no
    se publica nada.
-5. Crea `SoulDJ-Setup.exe` con [Inno Setup](../packaging/souldj.iss) y lo publica en la release `v<APP_VERSION>`
-   (la crea si no existe; si existe, sustituye el instalador).
+5. Empaqueta: `SoulDJ-Setup.exe` con [Inno Setup](../packaging/souldj.iss), un `.dmg` en macOS y un `.tar.gz` en
+   Linux, y los publica juntos en la release `v<APP_VERSION>` (la crea si no existe; si existe, sustituye los archivos).
 
 Para publicar una versión nueva basta con subir `APP_VERSION` en `app/app.py`.
 
@@ -78,8 +124,8 @@ pip install -r requirements.txt
 pythonw app/app.py
 ```
 
-Deja `sockseek.exe` (de <https://github.com/fiso64/sockseek/releases>) en la carpeta raíz del repositorio. Con
-`pythonw` no hay consola; con `python` la consola se oculta sola.
+Deja el ejecutable de Sockseek (`sockseek.exe` o `sockseek`, de <https://github.com/fiso64/sockseek/releases>) en la
+carpeta raíz del repositorio. En Windows, con `pythonw` no hay consola; en macOS/Linux usa `python3 app/app.py`.
 
 ## Problemas frecuentes
 

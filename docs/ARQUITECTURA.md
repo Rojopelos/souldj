@@ -1,10 +1,13 @@
 # Documentación técnica
 
+**Español** · [English](en/ARCHITECTURE.md)
+
 ## Visión general
 
 ```
 ┌──────────────── Navegador (http://127.0.0.1:8765) ────────────────┐
 │ app/index.html: interfaz en un solo archivo (HTML + CSS + JS)      │
+│ app/static/i18n.js: traducción al inglés                           │
 │  Origen · Descargas · Reproductor · Marcador de playlists          │
 └───────────────▲───────────────────────────────┬────────────────────┘
                 │ JSON (fetch, sondeo cada 1,5–4 s)│ /audio/<id> (Range)
@@ -14,15 +17,15 @@
 │  · clasificación y agrupación de versiones                           │
 │  · renombrado, carpetas, estado persistente, informe                 │
 │  · hilo de análisis BPM/tono (librosa) + etiquetas (mutagen)         │
-│  · importación (texto/CSV, Spotify API) · IA (Claude Code)           │
+│  · importación (texto/CSV/PDF, Spotify API) · IA (Claude Code)       │
 └───────┬───────────────────────────┬──────────────────────┬─────────┘
         │ subprocess                │ subprocess           │ archivos
-  sockseek.exe (Soulseek)     claude -p (Claude Code)   listas/, peticiones/,
+  sockseek (Soulseek)         claude -p (Claude Code)   listas/, peticiones/,
                                                         app/estado/, descargas
 ```
 
-- **Sin dependencias para el núcleo:** `app.py` solo usa la biblioteca estándar de Python. `librosa`, `mutagen` y
-  `soundfile` son opcionales y se cargan bajo demanda (`analysis_libs()`).
+- **Sin dependencias para el núcleo:** `app.py` solo usa la biblioteca estándar de Python. `librosa`, `mutagen`,
+  `soundfile` y `pypdf` son opcionales y se cargan bajo demanda.
 - **Solo local:** el servidor escucha en `127.0.0.1` (`puerto_web`, 8765 por defecto).
 
 ## Integración con Sockseek
@@ -74,19 +77,32 @@ título no confundan:
 - Búsqueda libre → nombre original del archivo descargado.
 - `safe_filename()` sustituye los caracteres no válidos en Windows. Si el nombre ya existe, se añade " (2)", " (3)"…
 
-Destino (`out_dir`): `carpeta_descargas[/<lista>][/<año>]`, según `carpeta_por_lista` y `subcarpetas_por_ano`.
+Destino (`out_dir`): `carpeta_descargas[/<carpeta del tema o lista>][/<año>]`, según `carpeta_por_lista` y
+`subcarpetas_por_ano`. La carpeta del tema (`Folder` del CSV) tiene prioridad sobre el nombre de la lista.
 
 ## Concurrencia
 
 | Hilo | Función |
 | --- | --- |
 | HTTP (`ThreadingHTTPServer`) | Atiende la interfaz |
-| `worker()` | Consume `JOBS` (búsquedas, procesos de lista) y lanza `run_batch()` cuando `PENDING` llega a N, la cola de búsquedas se vacía o hay una elección manual (prioridad) |
+| `worker()` | Consume `JOBS` (búsquedas, procesos de lista) y lanza `run_batch()` cuando `PENDING` llega a N, la cola de búsquedas se vacía o hay una elección manual (prioridad); sin nada pendiente, lanza los temas de `WAITING` que toquen |
 | `monitor_progress()` | Durante un lote mide cada segundo el tamaño de los archivos `.incomplete` y calcula porcentaje y velocidad (media móvil) |
 | `analysis_worker()` | Consume `ANALYSIS_Q`: analiza y etiqueta cada tema descargado |
 | `ia_generar()` | Un hilo por petición que ejecuta `claude -p` |
 
 Las elecciones manuales se insertan al principio de `PENDING`, así que salen en el siguiente lote.
+
+### Reintentos y espera en cola
+
+- Cada fallo marca al usuario en `BAD_USERS` (pasa al final de la preferencia, no se descarta) y añade **todas** sus
+  copias de ese tema a `tried`/`tried_group`. Los límites de 6 intentos (`intentos`, `intentos_grupo`) cuentan
+  descargas reales.
+- Si el fallo es de usuario ocupado (`is_queue_error`: *Too many files*, cola, *stale*, *timed out*), el resultado
+  queda con `cola=True`. Cuando no quedan más fuentes, `start_waiting()` pone el tema en **esperando cola** con la
+  mejor de esas copias y lo añade a `WAITING`.
+- El *worker*, cuando no hay búsquedas ni descargas pendientes, lanza los temas de `WAITING` cuyo `proximo` ha vencido
+  con `--max-stale-time 900000 --max-retries 3`. Si vuelve a fallar, se reprograma 5 minutos después; **Parar** vacía
+  `WAITING`.
 
 ## Análisis de audio
 
@@ -134,6 +150,29 @@ página compatible:
 
 Al ser una navegación de nivel superior a `127.0.0.1`, no le afectan CORS ni el contenido mixto.
 
+## Importar PDF
+
+`parse_pdf()` (pypdf) recorre los textos de cada página con su fuente y tamaño. En las guías de Traktor/Rekordbox
+detecta cada playlist por su título en negrita seguido de «PLAYLIST n / N PISTAS», y cada fila como: número en negrita
+· textos normales · BPM en negrita (o —) · duración. Si hay dos tamaños de letra, el menor es el artista; si no, se
+separa por « - ». `clean_entry()` quita BPM, tonos Camelot, números de pista, webs, kbps y restos de nombres de
+archivo; `smart_title()` pone mayúsculas si todo viene en minúsculas. Otros PDF usan las líneas «Artista - Título».
+`pdf_create_lists()` escribe un CSV por playlist con la columna `Folder`.
+
+## Reproductor de carpetas y archivos
+
+`/api/pl_carpeta` y `/api/pl_archivo` abren un selector nativo (`pick_folder`/`pick_file`: AppleScript en macOS,
+`zenity`/`kdialog` en Linux, tkinter en Windows), guardan las rutas en `EXT_FILES` y devuelven ids `x0, x1…`, que se
+sirven por `/audio/x<n>` con soporte de `Range`. La interfaz cambia a modo «externo» y ⏮/⏭ recorren esa lista.
+
+## Idiomas
+
+La interfaz se escribe en español. `static/i18n.js` la traduce al inglés en el navegador: un diccionario de textos
+exactos y una lista de patrones (expresiones regulares) para los textos con datos, aplicados con un `MutationObserver`
+a cada texto y a los atributos `placeholder`/`title` que aparecen (también los mensajes del servidor y los `confirm`).
+Los resultados se guardan en una caché. El idioma se guarda en `localStorage` (`souldj_lang`) y también se puede
+forzar con `?lang=en`. Para añadir un idioma basta con otro diccionario.
+
 ## Persistencia
 
 | Fichero | Contenido |
@@ -145,8 +184,9 @@ Al ser una navegación de nivel superior a `127.0.0.1`, no le afectan CORS ni el
 | `informe_<lista>.csv` | Resumen por lista (`;`) |
 | `sockseek.conf` | Cuenta de Soulseek (`username`, `password` y opciones de Sockseek) |
 
-El estado se escribe de forma atómica (`.tmp` + `os.replace`). Al arrancar, `restore_session()` carga la última
-lista (`ultima_lista`) y marca como *interrumpido* lo que estaba en cola o descargando.
+El estado se escribe de forma atómica (`.tmp` + `os.replace`), un fichero por lista. Al arrancar, `restore_session()`
+vuelve a cargar todas las listas abiertas (`listas_abiertas`) y marca como *interrumpido* lo que estaba en cola,
+descargando o esperando cola.
 
 ### `config.json`
 
@@ -164,6 +204,10 @@ lista (`ultima_lista`) y marca como *interrumpido* lo que estaba en cola o desca
 | `analizar_bpm_tono`, `formato_tono`, `bpm_min`, `bpm_max` | true, camelot, 85, 175 | Análisis |
 | `spotify_id`, `spotify_secret` | vacío | Importación por API (opcional) |
 | `extra_args` | `[]` | Argumentos extra para Sockseek |
+| `listas_abiertas`, `ultima_lista` | `[]` | Listas en la zona de descargas |
+| `claude_exe` | vacío | Ruta manual de Claude Code |
+| `ventana_app` | true | Abrir como ventana de aplicación |
+| `ultima_carpeta_pl` | vacío | Última carpeta usada en el reproductor |
 
 ## API HTTP local
 
@@ -172,7 +216,7 @@ Todas las rutas devuelven JSON. Las `POST` reciben JSON.
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | GET | `/` | Interfaz |
-| GET | `/audio/<id>` | Archivo descargado (admite `Range`, para el reproductor) |
+| GET | `/audio/<id>`, `/audio/x<n>` | Archivo descargado o elegido en el reproductor (admite `Range`) |
 | GET | `/api/estado` | Estado completo: temas, búsquedas libres, cola, velocidad, configuración, análisis |
 | GET | `/api/listas` | CSV disponibles en `listas/` |
 | GET | `/api/peticiones` | Peticiones de la IA con su estado |
@@ -191,7 +235,7 @@ Todas las rutas devuelven JSON. Las `POST` reciben JSON.
 | POST | `/api/valorar` | `{id, estrellas}` guarda la valoración en la app y en el archivo |
 | POST | `/api/analizar` | Pone en cola el análisis BPM/tono |
 | POST | `/api/config` | Cambia carpeta, subcarpetas, bitrate, simultáneas, claves de Spotify |
-| POST | `/api/examinar` | Selector de carpeta nativo (tkinter) |
+| POST | `/api/examinar` | Selector de carpeta nativo (`pick_folder`) |
 | POST | `/api/abrir` | `{que: descargas\|logs\|listas\|peticiones}` abre la carpeta en el Explorador |
 | POST | `/api/importar_texto` | `{texto, nombre}` texto o CSV → lista |
 | POST | `/api/importar_spotify` | `{url, nombre}` playlist o álbum por la API de Spotify |
@@ -200,10 +244,16 @@ Todas las rutas devuelven JSON. Las `POST` reciben JSON.
 | POST | `/api/ia_instalar_skill` | Copia la skill a `~/.claude/skills` |
 | POST | `/api/ia_generar` | `{fichero}` ejecuta Claude Code sobre una petición |
 | POST | `/api/cuenta`, `/api/cuenta_probar` | Guardar la cuenta de Soulseek o probar la conexión |
+| POST | `/api/quitar_lista` | Saca una lista de la zona de descargas |
+| POST | `/api/pdf_analizar`, `/api/pdf_crear` | Leer un PDF de playlists y crear sus listas (columna `Folder`) |
+| POST | `/api/pl_carpeta`, `/api/pl_archivo` | Elegir carpeta o archivo para el reproductor |
+| POST | `/api/ia_login` | Abrir `claude auth login` en una consola |
+| GET/POST | `/api/info`, `/api/ping`, `/api/adios`, `/api/salir` | Versión y autoría; latido y cierre de ventanas; salir |
 
 ## Formato de las listas (CSV)
 
-Cabecera: `Year,Artist,Title,Genre`. También se aceptan `Artista/Título/Tema/Año/Género`. Columnas opcionales
+Cabecera: `Year,Artist,Title,Genre`. También se aceptan `Artista/Título/Tema/Año/Género`, y `Folder`/`Carpeta`
+(ruta con `/`, p. ej. `A-OLDies/Reco 2005`) para guardar cada tema en esa carpeta. Columnas opcionales
 `SearchArtist` y `SearchTitle` para forzar los términos de búsqueda. Codificación UTF-8 (con o sin BOM), separador
 `,` o `;`.
 
@@ -219,12 +269,17 @@ remezclador si la lista pide una versión concreta.
 - **SoulDJ-Setup.exe** se genera con Inno Setup (`packaging/souldj.iss`): instalación por usuario
   (`PrivilegesRequired=lowest`) en `%LOCALAPPDATA%\Programs\SoulDJ`, incluye `sockseek.exe`, accesos directos,
   protocolo `souldj://`, tarea opcional para copiar la skill a `~/.claude/skills` y otra para instalar Claude Code.
-- **GitHub Actions** (`.github/workflows/build.yml`) compila, prueba y publica en la release `v<APP_VERSION>`.
+- **macOS / Linux**: el mismo `SoulDJ` empaquetado (`.app` en un `.dmg`; carpeta en un `.tar.gz` con `instalar.sh` y
+  `souldj.desktop`, que registra también `souldj://`). Los datos van en `~/SoulDJ`; al arrancar, `ensure_sockseek()`
+  copia ahí el Sockseek incluido (y en macOS le quita la cuarentena).
+- **GitHub Actions** (`.github/workflows/build.yml`) compila en Windows, macOS (Apple Silicon) y Linux (Ubuntu 22.04),
+  prueba cada ejecutable con `--selftest` y publica los tres paquetes juntos en la release `v<APP_VERSION>`.
 
 ## Arranque y cierre
 
 - Una sola instancia: si `http://127.0.0.1:<puerto>/api/info` responde, el nuevo proceso solo abre la ventana.
 - Ventana: la aplicación instalada (acceso directo con `--app-id` en el menú Inicio) o Chrome/Edge con `--app`.
 - Sin consola: con `pythonw`/SoulDJ.exe la salida va a `app/logs/souldj.log`; con `python.exe` la consola se oculta.
-- Cierre: cada ventana envía `/api/ping?id=…` cada 5 s y `/api/adios` al cerrarse (`sendBeacon`). Sin ventanas
-  abiertas durante 8 s tras un adiós (o 3 min sin latidos), SoulDJ guarda el estado, para Sockseek y termina.
+- Cierre: cada ventana envía `/api/ping?id=…` cada 5 s y `/api/adios` al cerrarse (`sendBeacon`); cualquier petición
+  cuenta como actividad. Sin ventanas abiertas, sin peticiones en curso (p. ej. leyendo un PDF) y tras 10 s sin
+  actividad desde un adiós (o 3 min sin nada), SoulDJ guarda el estado, para Sockseek y termina.

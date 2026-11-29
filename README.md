@@ -1,6 +1,8 @@
 # SoulDJ
 
-**Descargas de Soulseek pensadas para DJs.** SoulDJ es una aplicación local para Windows que se abre en el navegador
+**Español** · [English](README.en.md)
+
+**Descargas de Soulseek pensadas para DJs.** SoulDJ es una aplicación local para Windows, macOS y Linux que se abre en el navegador
 y convierte una lista de temas, ya sea una playlist de Spotify, una lista de éxitos generada con IA o un CSV, en una
 carpeta de música limpia y lista para Rekordbox. Para ello:
 
@@ -19,12 +21,14 @@ Debajo usa [Sockseek](https://github.com/fiso64/sockseek) como motor de Soulseek
 
 ## Instalación
 
-1. Descarga **[SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe)**
-   (siempre la última versión, desde [Releases](https://github.com/Rojopelos/souldj/releases)).
-2. Ábrelo y sigue el asistente. No necesita Python ni permisos de administrador: SoulDJ ya incluye Sockseek y el
-   análisis de BPM/tono. Opcionalmente instala la skill de IA y Claude Code.
-3. Abre **SoulDJ** desde el menú Inicio o el escritorio. La primera vez te pedirá tu cuenta de Soulseek (o te genera
-   una nueva).
+| Sistema | Descarga |
+| --- | --- |
+| **Windows 10/11** | **[SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe)** — instalador, sin permisos de administrador |
+| **macOS (Apple Silicon)** | **[SoulDJ-macOS-AppleSilicon.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg)** — arrástralo a Aplicaciones; la primera vez, clic derecho → Abrir |
+| **Linux x64** | **[SoulDJ-Linux-x64.tar.gz](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz)** — descomprime y ejecuta `./SoulDJ` |
+
+No necesita Python: SoulDJ ya incluye Sockseek y el análisis de BPM/tono. La primera vez te pedirá tu cuenta de
+Soulseek (o te genera una nueva). La interfaz está en **español e inglés** (botón 🌐).
 
 Si Windows muestra SmartScreen («Windows protegió su PC»), pulsa *Más información → Ejecutar de todas formas*: el
 instalador no está firmado con un certificado de pago.
@@ -52,7 +56,7 @@ Guía detallada, actualización y ejecución desde el código: **[docs/INSTALACI
 | **Origen → 🎧 Playlist** | Un marcador del navegador lee la playlist abierta en **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport o Billboard**, sin API ni cuenta premium. |
 | **Origen → 🔎 Búsqueda manual** | Buscas un tema suelto y eliges la versión. |
 | **Origen → 📋 Pegar lista / CSV / PDF** | Pegas texto `Artista - Título`, cargas un CSV (Exportify, TuneMyMusic, Soundiiz…) o **recuperas playlists desde un PDF** (guías de Traktor/Rekordbox), cada una en su carpeta. |
-| **Área de descargas** | Varias listas a la vez, descargas en paralelo con barra de progreso, versiones agrupadas, reintentos, reproductor integrado, BPM, tono y estrellas. |
+| **Área de descargas** | Varias listas a la vez, descargas en paralelo con barra de progreso, versiones agrupadas, reintentos (en último caso, esperando la cola de un usuario), reproductor integrado (también para cualquier carpeta o archivo), BPM, tono y estrellas. |
 
 Manual de uso completo: **[docs/USO.md](docs/USO.md)**.
 
@@ -62,16 +66,17 @@ Manual de uso completo: **[docs/USO.md](docs/USO.md)**.
 - [docs/USO.md](docs/USO.md): guía de cada pantalla, opciones y preguntas frecuentes.
 - [docs/IA.md](docs/IA.md): cómo funciona la generación de listas con Claude Code y la skill `souldj-listas`.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): documentación técnica (componentes, flujo, API HTTP, ficheros, algoritmos).
+- English: [README.en.md](README.en.md) y [docs/en](docs/en).
 
 ## Estructura del repositorio
 
 ```
 app/            Aplicación (servidor Python + interfaz web en un solo HTML, iconos y manifiesto)
 skill/          Skill de Claude Code "souldj-listas" (generación de listas con IA)
-packaging/      Script del instalador (Inno Setup)
-.github/        Compilación automática de SoulDJ.exe y SoulDJ-Setup.exe (GitHub Actions)
+packaging/      Instalador de Windows (Inno Setup), lanzador de Linux y notas de versión
+.github/        Compilación automática para Windows, macOS y Linux (GitHub Actions)
 ejemplos/       Listas de ejemplo (top 20 latino y electrónica 2022-2026)
-docs/           Documentación y capturas
+docs/           Documentación y capturas (docs/en: en inglés)
 ```
 
 ## Uso responsable
@@ -82,7 +87,7 @@ si un tema te gusta, cómpralo o escúchalo en las plataformas oficiales.
 
 ## Autoría, contacto y donaciones
 
-**SoulDJ 1.2.0** · creado por **Just a DJ**.
+**SoulDJ 1.3.0** · creado por **Just a DJ**.
 
 - Contacto: [just.a.dj@gmail.com](mailto:just.a.dj@gmail.com)
 - Errores e ideas: [incidencias de GitHub](https://github.com/Rojopelos/souldj/issues)

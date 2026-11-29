@@ -1,0 +1,174 @@
+# User guide
+
+[Español](../USO.md) · **English**
+
+Open SoulDJ from the Start menu or desktop (Windows), Applications (macOS) or the applications menu (Linux). SoulDJ
+runs without a console and opens its interface in a maximized app window (Chrome, Edge or Brave in `--app` mode, with
+no tabs or address bar). Without any of them it opens in your regular browser; you can also go to
+`http://127.0.0.1:8765`.
+
+**Language.** The **🌐 EN / ES** button in the header switches the interface between English and Spanish (remembered).
+The first time, it follows your system language.
+
+**Quitting.** Close the window with the X: SoulDJ saves its state, stops downloads and quits a few seconds later (if
+downloads are running, the window asks for confirmation). Anything queued can be resumed next time. If you open SoulDJ
+while it's already running, it just brings up its window. To use a regular tab instead, set `"ventana_app": false` in
+`app/config.json`.
+
+**Install as an app.** In Chrome's menu, *Cast, save and share → Install page as app*. SoulDJ gets its own icon, a
+window without an address bar and a Start menu entry. From then on, starting SoulDJ opens the installed app. If you
+open it while SoulDJ is closed, the app starts it (the first time Chrome asks whether to allow opening SoulDJ: tick
+"Always allow").
+
+## First run: Soulseek account
+
+If no account is configured, the **🔑 Your Soulseek account** screen appears:
+
+- Type your username and password, or click **🎲 Generate username and password** to create a new account just for
+  SoulDJ. Soulseek creates the account automatically the first time someone logs in with a username that doesn't exist.
+- **Test connection** checks that Soulseek accepts the credentials.
+- **Save** writes them to `sockseek.conf`.
+
+You can change it any time with the **👤** button in the header.
+
+## Track sources
+
+### 🤖 AI · Hit list
+
+1. Fill in the style, first and last year (between 1950 and the current year; the first can't be after the last),
+   tracks per year (1–100, up to 1000 tracks per request), up to 3 examples and, optionally, notes. The form won't let
+   you continue if a value doesn't make sense.
+2. **Create request** saves it in `peticiones/`.
+3. Click **⚡ Generate with Claude** on that request. Claude Code researches the official charts for each year and
+   creates the CSV in `listas/`. When done, the request shows **✔ list created** and **Open in Downloads →**.
+
+The **AI status** box checks whether Claude Code is installed, whether you're signed in and whether the skill is
+installed, and includes the manual setup steps. If you aren't signed in, a **Sign in to Claude** dialog opens. More in
+[AI.md](AI.md).
+
+### 🎧 Playlist (browser bookmarklet)
+
+1. Drag the **📥 SoulDJ** button to Chrome's bookmarks bar. If you don't see the bar, press `Ctrl+Shift+B`.
+2. Open a playlist or album on **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport
+   or Billboard** (including Billboard's year-end charts, which keep each track's year) and wait for it to load.
+3. Click the bookmark. It scrolls the page, counts the tracks and opens SoulDJ with the list already filled in
+   **Paste list**, named after the playlist. Review it and click **Create list**.
+
+No API or premium account needed, and it also works with the lists the platforms generate (Top 50, radios…). It works
+as long as each service keeps its current page structure; if a service changes its site, the bookmarklet may stop
+finding tracks there until it's updated.
+
+Under "Advanced" you can still import through the Spotify API, which needs a developer key.
+
+### 🔎 Manual search
+
+Type `Artist - Title` and click Search. You'll see the versions found and can download the one you want. In this mode
+the file keeps its **original name**.
+
+### 📋 Paste list / CSV
+
+Paste one track per line (`Artist - Title`; numbers like "1." or "02 -" are removed automatically) or load a CSV. The
+usual columns are recognized: `Artist`/`Artista`, `Title`/`Track Name`/`Título` and `Year`/`Release Date`. A
+`Folder`/`Carpeta` column (a path with `/`) saves each track in that folder.
+
+### 📄 Import playlist PDF
+
+On the same screen, **Import playlist PDF** recovers playlists from a PDF: guides exported from Traktor or Rekordbox
+(each playlist with a "PLAYLIST n / N PISTAS" header and numbered rows with BPM and duration) or any PDF with
+"Artist - Title" lines.
+
+1. Choose the PDF. SoulDJ reads it (a 600-page PDF takes about 10 s) and shows each playlist with its track count.
+2. Tick the ones you want (there's a filter and "Select all / None") and click **Create lists**.
+3. One CSV per playlist is created in `listas/` (`A-OLDies - Reco 2005.csv`) with the `Folder` column, and if
+   **Also add to Downloads** is ticked, they go straight to Downloads with "Folder named after the list" enabled. Each
+   track downloads into `Downloads/A-OLDies/Reco 2005/` (and by year inside, if ticked; the year comes from the
+   playlist name).
+
+Entries are cleaned up for better searches: BPM (`(125)`, `100 bpm`), Camelot keys (`- 11B - 116`), track numbers,
+websites and pool tags (`[quality-dance-music.com]`, `(www…)`), `(320 kbps)` and file-name leftovers are removed;
+all-lowercase text becomes Title Case. The version you had (e.g. `(Funkymix)`) is kept, so SoulDJ looks for exactly
+that version.
+
+## Downloads
+
+### Top panel
+
+- **List**: pick a CSV from `listas/` and click **➕ Add to Downloads**. The list is added to the ones already there
+  (it doesn't replace them) and its pending tracks are ticked. The same happens with lists coming from the
+  bookmarklet, the AI or "Paste list". With more than one list, an **All lists / <list>** filter appears, each track
+  shows its list (📂) and is saved in *its* list's folder. Lists you had open come back when you reopen SoulDJ.
+- **📁 Lists folder** opens the folder where the CSVs are stored.
+- **Download folder**: type it or pick it with **Browse…**. Below, **📁 Open downloads** opens it in your file manager
+  and shows the path where each track will be saved.
+- **Folder named after the list** and **Subfolders by year**: with both ticked, the layout is
+  `Downloads/<list>/<year>/`.
+- **Min. bitrate**: 320 by default. Lossless formats (FLAC, WAV, AIFF) are always accepted.
+- **Simultaneous**: how many tracks download at once (1–5).
+
+### Player
+
+To the right of the panel: a display with artist, title, version, BPM, key and format; ⏮ ▶/❚❚ ⏭; position and volume
+bars. Each downloaded track's ▶ button plays it. Previous and next follow the table's order and filters, and the space
+bar pauses.
+
+- **📂 Play folder**: pick any folder (also outside SoulDJ) and it starts with the first track it finds; ⏮ and ⏭ go
+  through every audio file in that folder and its subfolders, alphabetically.
+- **🎵 Play file**: pick a specific audio file.
+
+The browser plays MP3, FLAC, WAV, M4A and OGG; usually not AIFF.
+
+### Buttons
+
+| Button | Action |
+| --- | --- |
+| ⬇ Download originals | Searches and downloads the best original version of the ticked tracks (all of them if none is ticked). |
+| 🔎 Only search versions | Searches without downloading, so you can review first. |
+| ↻ Retry failed | Tries again the ones that failed or weren't found. |
+| 🧹 Clear completed | Hides downloaded tracks from the table (doesn't delete files). |
+| 👁 Show full list | Shows again what you hid with Clear completed (only appears when something is hidden). |
+| ■ Stop | Empties the queue and stops searches and downloads (on the right). |
+| ✕ Remove list | Removes the filtered list from Downloads without deleting files (on the right, below Stop). |
+
+Below the buttons, the **progress bar** shows downloaded tracks in green, in-progress ones in blue and those with no
+original or an error in red, with the figures and percentage underneath. BPM and key are analyzed automatically after
+each download.
+
+### When a source fails
+
+Each track is tried with up to 6 different sources. If a user rejects the download (queue full, offline, file no longer
+shared…), all of that user's copies of the track are skipped and another user is tried.
+
+**Last resort: waiting in the queue.** If every remaining source only failed because the user was busy (full queue,
+stalled transfer), the track switches to **waiting in queue**: SoulDJ queues up with the best of those users and
+retries every 5 minutes, waiting up to 15 minutes per attempt, whenever nothing else is downloading. Better late than
+never. **■ Stop** cancels the wait.
+
+### Original version and file names
+
+- Automatic preference: **Extended → Original → untagged → Radio Edit**. If the list asks for a specific remix, that
+  one is searched.
+- Original or untagged: saved as `Artist - Title.mp3`.
+- Any other version gets the version at the end: `Artist - Title (Ext Mix).mp3`, `(Mambo Remix)`, `(Radio Edit)`…
+
+### Versions of each track
+
+The **▸ N versions (M alt.)** button expands only the versions that are actually different. For each one you see how
+many sources share it, the highest bitrate and **Download**. Clicking it moves that version to **the front of the
+queue**; the row shows *queued* and then *downloading* with its progress, and if a source fails another copy of the
+same version is tried.
+
+### BPM · Key · Rating columns
+
+- After each download the track is analyzed: BPM (85–175 range), key in Camelot and musical notation, and real kbps.
+  Everything is written to the file's tags (TBPM, TKEY and a comment).
+- **Stars** are saved in the app and in the file (POPM in MP3; RATING in FLAC/OGG; iTunes RATING in M4A).
+
+### Resume where you left off
+
+Everything is saved automatically: settings, loaded lists, results, searches and view. If you close in the middle of a
+job, **▶ Resume where I left off** appears when you come back.
+
+## Report
+
+Each list produces `informe_<list>.csv` (`;`-separated) with the status, final file and downloaded version of each
+track.

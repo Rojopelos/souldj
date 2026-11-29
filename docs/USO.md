@@ -1,18 +1,23 @@
 # Manual de uso
 
-Abre SoulDJ desde el menú Inicio, el acceso directo del escritorio o la aplicación instalada en Chrome. SoulDJ funciona
-sin ventana negra y abre la interfaz en una ventana de aplicación maximizada (Chrome o Edge en modo `--app`, sin
-pestañas ni barra de direcciones). Si no tienes Chrome ni Edge, se abre en tu navegador normal; también puedes entrar
-en `http://127.0.0.1:8765`.
+**Español** · [English](en/USAGE.md)
+
+Abre SoulDJ desde el menú Inicio o el escritorio (Windows), Aplicaciones (macOS) o el menú de aplicaciones (Linux).
+SoulDJ funciona sin consola y abre la interfaz en una ventana de aplicación maximizada (Chrome, Edge o Brave en modo
+`--app`, sin pestañas ni barra de direcciones). Si no tienes ninguno, se abre en tu navegador normal; también puedes
+entrar en `http://127.0.0.1:8765`.
+
+**Idioma.** El botón **🌐 EN / ES** de la cabecera cambia la interfaz entre español e inglés (se recuerda). La
+primera vez se elige según el idioma del sistema.
 
 **Salir.** Cierra la ventana con la X: SoulDJ guarda el estado, para las descargas y se
 cierra solo unos segundos después (si hay descargas en marcha, la ventana te pide confirmación). Lo que estuviera en
 cola se puede continuar la próxima vez. Si abres SoulDJ cuando ya está en marcha, solo se abre su ventana. Para volver a la pestaña normal, pon `"ventana_app": false` en `app/config.json`.
 
-**Instalar como aplicación.** Pulsa **⬇ Instalar como aplicación** (arriba a la derecha) o, en el menú de Chrome,
-*Enviar, guardar y compartir → Instalar página como aplicación*. SoulDJ tendrá icono propio, ventana sin barra de
+**Instalar como aplicación.** En el menú de Chrome, *Enviar, guardar y compartir → Instalar página como aplicación*. SoulDJ tendrá icono propio, ventana sin barra de
 direcciones y entrada en el menú Inicio. A partir de entonces, al arrancar SoulDJ se abre la aplicación instalada.
-Si la abres desde el menú Inicio sin haber arrancado SoulDJ, verás un aviso para que lo arranques primero.
+Si la abres con SoulDJ cerrado, la propia aplicación lo arranca (la primera vez Chrome pregunta si permites abrir
+SoulDJ: marca «Permitir siempre»).
 
 ## Primer arranque: cuenta de Soulseek
 
@@ -25,7 +30,7 @@ Si no hay cuenta configurada, aparece la pantalla **🔑 Tu cuenta de Soulseek**
 
 Puedes cambiarla cuando quieras con el botón **👤** de la cabecera.
 
-## 1 · Origen de la música
+## Origen de las pistas
 
 ### 🤖 IA · Lista de éxitos
 
@@ -82,7 +87,7 @@ números de pista, webs y etiquetas de pools (`[quality-dance-music.com]`, `(www
 de archivo; los textos en minúsculas pasan a «Tipo Título». La versión que tenías (p. ej. `(Funkymix)`) se mantiene,
 así que SoulDJ busca exactamente esa versión.
 
-## 2 · Descargas
+## Área de descargas
 
 ### Panel superior
 
@@ -91,9 +96,11 @@ así que SoulDJ busca exactamente esa versión.
   de «Pegar lista». Con más de una lista aparece un filtro **Todas las listas / <lista>**, cada tema indica su lista
   (📂) y se guarda en la carpeta de *su* lista. **✕ Quitar lista** la saca de la zona de descargas sin borrar archivos
   (no se puede mientras tenga temas en cola). Al reabrir SoulDJ vuelven todas las listas que tenías.
-- **Carpeta de descargas**: escríbela o elígela con **Examinar…**.
+- **📁 Carpeta de listas** abre la carpeta donde se guardan los CSV.
+- **Carpeta de descargas**: escríbela o elígela con **Examinar…**. Debajo, **📁 Abrir descargas** la abre en el
+  explorador de archivos y muestra la ruta donde se guardará cada tema.
 - **Carpeta con nombre de la lista** y **Subcarpetas por año**: si marcas las dos, la estructura queda
-  `Descargas\<lista>\<año>\`. La línea "Se guardará en…" muestra la ruta real.
+  `Descargas\<lista>\<año>\`.
 - **Bitrate mín.**: 320 por defecto. Los formatos sin pérdida (FLAC, WAV, AIFF) se aceptan siempre.
 - **Simultáneas**: cuántas canciones bajan a la vez (1–5).
 
@@ -103,6 +110,12 @@ A la derecha del panel: display con artista, título, versión, BPM, tono y form
 volumen. El botón ▶ de cada tema descargado lo reproduce. Anterior y siguiente siguen el orden y los filtros de la
 tabla, y la barra espaciadora pausa.
 
+- **📂 Reproducir carpeta**: eliges una carpeta cualquiera (también fuera de SoulDJ) y empieza por el primer tema que
+  encuentra; ⏮ y ⏭ recorren todos los audios de esa carpeta y sus subcarpetas, en orden alfabético.
+- **🎵 Reproducir archivo**: eliges un archivo de audio concreto.
+
+El navegador reproduce MP3, FLAC, WAV, M4A y OGG; AIFF normalmente no.
+
 ### Botones
 
 | Botón | Acción |
@@ -110,9 +123,24 @@ tabla, y la barra espaciadora pausa.
 | ⬇ Descargar originales | Busca y descarga la mejor versión original de las pistas marcadas (de todas si no hay ninguna marcada). |
 | 🔎 Solo buscar versiones | Busca sin descargar, para revisar antes. |
 | ↻ Reintentar fallidas | Vuelve a intentar las que fallaron o no se encontraron. |
-| ■ Parar | Detiene la cola. |
 | 🧹 Limpiar completados | Oculta de la tabla lo ya descargado (no borra archivos). |
-| 🎚 Analizar BPM/tono | Analiza lo descargado que aún no tenga BPM y tono. |
+| 👁 Mostrar lista completa | Vuelve a mostrar lo que ocultaste con Limpiar completados (solo aparece si hay algo oculto). |
+| ■ Parar | Vacía la cola y detiene búsquedas y descargas (a la derecha). |
+| ✕ Quitar lista | Saca la lista filtrada de la zona de descargas sin borrar archivos (a la derecha, bajo Parar). |
+
+Bajo los botones, la **barra de progreso** muestra en verde lo descargado, en azul lo que está en marcha y en rojo lo
+que no tiene original o dio error, con las cifras y el porcentaje debajo. El BPM y el tono se analizan solos al
+terminar cada descarga.
+
+### Si una fuente falla
+
+Cada tema se intenta con hasta 6 fuentes distintas. Si un usuario rechaza la descarga (cola llena, desconectado,
+archivo ya no compartido…), se saltan todas sus copias de ese tema y se prueba con otro usuario.
+
+**Último recurso: esperar en la cola.** Si todas las fuentes que quedan solo fallaron porque el usuario estaba
+ocupado (cola llena, descarga parada), el tema pasa a **esperando cola**: SoulDJ se pone a la cola del mejor de esos
+usuarios y lo reintenta cada 5 minutos, con hasta 15 minutos de espera por intento, siempre que no haya otras
+descargas en marcha. Mejor tarde que nunca. **■ Parar** cancela la espera.
 
 ### Versión original y nombres
 

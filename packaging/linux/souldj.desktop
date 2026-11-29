@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SoulDJ
+Comment=Descargas de Soulseek para DJs / Soulseek downloads for DJs
+Exec="@DIR@/SoulDJ" %u
+Icon=@DIR@/_internal/static/icon-512.png
+Terminal=false
+Categories=AudioVideo;Audio;
+MimeType=x-scheme-handler/souldj;

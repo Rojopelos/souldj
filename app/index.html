@@ -5,6 +5,7 @@
 <title>SoulDJ · Descargas Soulseek</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="/manifest.webmanifest">
+<script src="/static/i18n.js"></script>
 <link rel="icon" href="/static/favicon.png">
 <meta name="theme-color" content="#1a1f26">
 <style>
@@ -17,9 +18,11 @@
   h1 { font-size:30px; line-height:1; margin:0; align-self:center; letter-spacing:-.5px; font-weight:700; }
   h1 span { color:var(--acc); }
   a { color:var(--acc); }
-  .tabs { display:flex; gap:2px; align-self:flex-end; }
-  .tab { padding:9px 16px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; cursor:pointer; color:var(--muted); }
-  .tab.on { background:var(--bg); border-color:var(--line); color:var(--text); }
+  .tabs { display:flex; gap:6px; align-self:flex-end; }
+  .tab { padding:10px 22px; font-size:16px; font-weight:700; border:1px solid var(--line); border-bottom:none;
+         border-radius:9px 9px 0 0; cursor:pointer; color:var(--muted); background:#1f262f; transition:background .15s, color .15s; }
+  .tab:hover { color:var(--text); background:#26303b; }
+  .tab.on { background:var(--acc); border-color:var(--acc); color:#0b1622; }
   .status { color:var(--muted); font-size:13px; }
   section { display:none; padding:16px 18px 64px; }
   footer { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--panel); border-top:1px solid var(--line);
@@ -63,6 +66,7 @@
   .s-buscando, .s-descargando, .s-en_cola { color:var(--acc); border-color:var(--acc); }
   .s-encontrado { color:var(--acc); }
   .s-solo_versiones { color:var(--alt); border-color:var(--alt); }
+  .s-esperando_cola { color:var(--warn); border-color:var(--warn); }
   .s-no_encontrado, .s-error { color:var(--err); border-color:var(--err); }
   .versions td { background:#0d1014; padding:0; }
   .vlist { padding:6px 10px 10px 40px; }
@@ -126,7 +130,7 @@
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button></div>
+  <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><button class="small" id="btn_lang" onclick="I18N.set(I18N.lang==='en'?'es':'en')" title="Idioma / Language">🌐 EN</button></div>
 </header>
 <div id="info_modal" class="modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('info_modal')">
   <div class="card" style="width:500px; max-width:92vw">
@@ -331,7 +335,7 @@
     <div class="bar">
       <div style="min-width:260px"><label>Lista</label><select id="lista"></select></div>
       <button onclick="cargar()" style="margin-top:18px" title="Añade la lista a la zona de descargas sin quitar las que ya hay">➕ Añadir a descargas</button>
-      <button class="small" onclick="abrir('listas')" style="margin-top:18px">Carpeta de listas</button>
+      <button onclick="abrir('listas')" style="margin-top:18px" title="Abre la carpeta donde se guardan las listas (CSV)">📁 Carpeta de listas</button>
     </div>
     <div class="bar">
       <div class="grow"><label>Carpeta de descargas</label><input type="text" id="carpeta" onchange="guardarConfig()"></div>
@@ -359,6 +363,8 @@
       <button class="pbtn" title="Anterior" onclick="plPrev()">⏮</button>
       <button class="pbtn main" title="Play / Pausa" id="pl_play" onclick="plToggle()">▶</button>
       <button class="pbtn" title="Siguiente" onclick="plNext()">⏭</button>
+      <button class="small" onclick="plCarpeta()" title="Elige una carpeta y reproduce sus temas desde el primero">📂 Reproducir carpeta</button>
+      <button class="small" onclick="plArchivo()" title="Elige un archivo de audio concreto">🎵 Reproducir archivo</button>
       <span style="flex:1"></span>
       <span class="muted">🔊</span><input type="range" class="vol" id="pl_vol" min="0" max="1" step="0.01" value="0.9">
     </div>
@@ -370,8 +376,7 @@
     <button onclick="ejecutar('buscar', seleccion())">🔎 Solo buscar versiones</button>
     <button onclick="reintentarFallidas()">↻ Reintentar fallidas</button>
     <button onclick="limpiar()" title="Oculta de la tabla los temas ya descargados">🧹 Limpiar completados</button>
-    <button onclick="analizar()" title="Analiza BPM y tono de los temas descargados que aún no lo tienen">🎚 Analizar BPM/tono</button>
-    <button class="small" onclick="mostrarOcultos()" id="btnocultos" style="display:none"></button>
+    <button onclick="mostrarOcultos()" id="btnocultos" style="display:none" title="Vuelve a mostrar los temas ocultados con Limpiar completados">👁 Mostrar lista completa</button>
     <button class="danger" onclick="parar()" style="margin-left:auto" title="Vacía la cola y detiene las búsquedas y descargas en marcha">■ Parar</button>
   </div>
   <div class="bar sp">
@@ -382,8 +387,8 @@
       <button data-f="problema">Sin original / error</button>
     </span>
     <select id="flista" onchange="saveUI('flista',this.value);render()" style="width:auto; display:none"><option value="">Todas las listas</option></select>
-    <button class="small" id="btnquitar" style="display:none" onclick="quitarLista()" title="Quita esta lista de la zona de descargas (no borra archivos)">✕ Quitar lista</button>
     <select id="fano" onchange="saveUI('fano',this.value);render()" style="width:auto"><option value="">Todos los años</option></select>
+    <button class="danger" id="btnquitar" style="display:none; margin-left:auto" onclick="quitarLista()" title="Quita esta lista de la zona de descargas (no borra archivos)">✕ Quitar lista</button>
   </div>
   <div id="resume" class="card resume">
     <b style="color:var(--warn)">Se quedaron <span id="resn"></span> temas a medias la última vez.</b>
@@ -624,17 +629,7 @@ async function donar(){
   cerrarModal("donar_modal");
 }
 // --- instalar como aplicación (PWA)
-let INSTALL_EVT = null;
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALL_EVT = e; $("btn_instalar").style.display = ""; });
-window.addEventListener("appinstalled", () => { INSTALL_EVT = null; $("btn_instalar").style.display = "none"; $("status").textContent = "SoulDJ instalado como aplicación ✔ — la próxima vez se abrirá así"; });
-async function instalarApp(){
-  if (!INSTALL_EVT) return;
-  INSTALL_EVT.prompt();
-  const r = await INSTALL_EVT.userChoice;
-  if (r.outcome === "accepted") $("btn_instalar").style.display = "none";
-  INSTALL_EVT = null;
-}
 // --- sesión de Claude Code
 const CL = { timer:null, pendiente:null };
 function mostrarClaudeLogin(fichero){
@@ -819,14 +814,15 @@ function groupAction(t, g){
   return `<button class="small" onclick="elegirGrupo(${t.id},'${esc(g.key)}')">Descargar</button>`;
 }
 // ------------------------------------------------ reproductor
-const PL = {cur:null};
+const PL = {cur:null, ext:[], extName:""};
 const audio = () => $("audio");
 const fmtT = s => !isFinite(s)? "0:00" : Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
 function playlist(){
+  if (PL.cur && PL.cur.ext) return PL.ext;
   const vis = document.querySelector("section#origen.on") ? (S.libre||[]) : visibles();
   return vis.filter(t=>t.final);
 }
-function playBtn(t){ const on = PL.cur && PL.cur.id===t.id && !audio().paused; return `<button class="small playbtn" title="Reproducir" onclick="plPlay(${t.id})">${on?"❚❚":"▶"}</button>`; }
+function playBtn(t){ const on = PL.cur && !PL.cur.ext && PL.cur.id===t.id && !audio().paused; return `<button class="small playbtn" title="Reproducir" onclick="plPlay(${t.id})">${on?"❚❚":"▶"}</button>`; }
 function findAny(id){ return S.tracks.find(t=>t.id===id) || (S.libre||[]).find(t=>t.id===id); }
 function versionLabel(t){
   const m = (t.final||"").replace(/\.[^.]+$/,"").match(/\(([^()]*)\)\s*$/);
@@ -835,7 +831,7 @@ function versionLabel(t){
 }
 function plPlay(id){
   const t = findAny(id); if (!t || !t.final) return;
-  if (PL.cur && PL.cur.id===id){ plToggle(); return; }
+  if (PL.cur && !PL.cur.ext && PL.cur.id===id){ plToggle(); return; }
   PL.cur = t;
   const a = audio(); a.src = "/audio/"+id+"?v="+encodeURIComponent(t.final); a.play().catch(()=>{});
   $("pl_t1").textContent = t.artist ? `${t.artist} - ${t.title}` : t.final.replace(/\.[^.]+$/,"");
@@ -843,9 +839,34 @@ function plPlay(id){
   $("pl_t2").textContent = `${versionLabel(t)}${t.bpm?" · "+Math.round(t.bpm)+" BPM":""}${t.camelot?" · "+t.camelot:""}${t.year?" · "+t.year:""}${ext?" · "+ext:""}${t.kbps?" "+t.kbps+"k":""}`;
   render();
 }
+function plPlayExt(i){
+  const t = PL.ext[i]; if (!t) return;
+  PL.cur = Object.assign({ext:true, idx:i}, t);
+  const a = audio(); a.src = "/audio/"+t.id+"?v="+Date.now(); a.play().catch(()=>{});
+  $("pl_t1").textContent = t.nombre;
+  $("pl_t2").textContent = `📂 ${PL.extName || t.carpeta}${PL.ext.length>1?` · ${i+1}/${PL.ext.length}`:""}${t.ext?" · "+t.ext:""}`;
+  render();
+}
+async function plCarpeta(){
+  $("pl_t2").textContent = "Elige la carpeta en la ventana que se ha abierto…";
+  const r = await api("/api/pl_carpeta", {});
+  if (r.error) { $("pl_t2").textContent = r.error; return; }
+  if (r.cancelado) { $("pl_t2").textContent = PL.cur ? $("pl_t2").textContent : "Pulsa ▶ en un tema descargado"; return; }
+  PL.ext = r.pistas; PL.extName = r.carpeta.split(/[\\/]/).filter(Boolean).pop();
+  plPlayExt(0);
+}
+async function plArchivo(){
+  $("pl_t2").textContent = "Elige el archivo en la ventana que se ha abierto…";
+  const r = await api("/api/pl_archivo", {});
+  if (r.error) { $("pl_t2").textContent = r.error; return; }
+  if (r.cancelado) return;
+  PL.ext = r.pistas; PL.extName = "";
+  plPlayExt(0);
+}
 function plToggle(){ const a = audio(); if (!a.src){ const l = playlist(); if (l.length) plPlay(l[0].id); return; } a.paused? a.play() : a.pause(); }
 function plStep(d){
   const l = playlist(); if (!l.length) return;
+  if (PL.cur && PL.cur.ext) { plPlayExt((PL.cur.idx + d + l.length) % l.length); return; }
   let i = PL.cur ? l.findIndex(t=>t.id===PL.cur.id) : -1;
   i = (i + d + l.length) % l.length; PL.cur = null; plPlay(l[i].id);
 }
@@ -936,7 +957,7 @@ function render(){
   }
   $("tb").innerHTML = h || `<tr><td colspan="9" class="muted">Elige una lista y pulsa "Añadir a descargas".</td></tr>`;
   const oc = S.tracks.filter(t=>t.oculto).length;
-  $("btnocultos").style.display = oc? "" : "none"; $("btnocultos").textContent = `Mostrar ${oc} ocultos`;
+  $("btnocultos").style.display = oc? "" : "none"; $("btnocultos").title = `Vuelve a mostrar los ${oc} temas ocultados con Limpiar completados`;
   $("destino").textContent = destinoTxt();
   $("resume").style.display = (S.interrumpidos && !S.busy) ? "flex" : "none"; $("resn").textContent = S.interrumpidos;
   const pc = n => cnt.total ? (100*n/cnt.total).toFixed(2)+"%" : "0";
@@ -961,6 +982,7 @@ async function refresh(){
   const a = document.activeElement;
   if (!a || a.type==="checkbox" || !["INPUT","TEXTAREA","SELECT"].includes(a.tagName)) render();
 }
+$("btn_lang").textContent = I18N.lang === "en" ? "🌐 ES" : "🌐 EN";
 function poll(){ refresh().finally(()=>setTimeout(poll, S.busy?1500:4000)); }
 init();
 </script>

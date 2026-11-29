@@ -149,7 +149,7 @@
     "Subcarpetas por año": "Subfolders by year", "Bitrate mín.": "Min. bitrate", "Simultáneas": "Simultaneous",
     "— Sin reproducir —": "— Nothing playing —", "Pulsa ▶ en un tema descargado": "Click ▶ on a downloaded track",
     "⬇ Descargar originales": "⬇ Download originals", "🔎 Solo buscar versiones": "🔎 Only search versions", "↻ Reintentar fallidas": "↻ Retry failed",
-    "🧹 Limpiar completados": "🧹 Clear completed", "🔎 Buscar a mano": "🔎 Search manually", "manual": "manual", "🔎 Buscar": "🔎 Search",
+    "🧹 Limpiar completados": "🧹 Clear completed", "Año de lanzamiento buscado automáticamente (iTunes / MusicBrainz) y guardado en las etiquetas": "Release year looked up automatically (iTunes / MusicBrainz) and saved to the tags", "🔎 Buscar a mano": "🔎 Search manually", "manual": "manual", "🔎 Buscar": "🔎 Search",
     "Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones": "Search this track manually with any text; results are added to its versions",
     "Edita la búsqueda: quita palabras que sobren (p. ej. «(Remix)»), prueba otro nombre del artista o solo el título. Los resultados se añaden a las versiones de este tema marcados como": "Edit the search: remove extra words (e.g. \"(Remix)\"), try another artist name or just the title. Results are added to this track's versions tagged as",
     "y, al descargarlos, se guardan en su misma carpeta con su nombre.": "and, when downloaded, are saved in the same folder with its name.",

@@ -168,6 +168,13 @@ cuántas fuentes la comparten, el bitrate máximo y **Descargar**. Al pulsarlo, 
 cola**, la línea muestra *en cola* y luego *descargando* con su progreso, y si una fuente falla se prueba otra copia
 de la misma versión.
 
+### Año
+
+Si un tema llega sin año (por ejemplo, de una playlist de Spotify), SoulDJ lo busca antes de descargarlo: primero en
+iTunes y, si no aparece, en MusicBrainz, y se queda con el año de lanzamiento más antiguo que coincida con artista y
+título. Así la subcarpeta por año es la correcta. Tras la descarga, si aún faltaba, se toma de las etiquetas del
+archivo. El año se guarda en la app y en las etiquetas del archivo (si no tenía), y en la tabla aparece en cursiva.
+
 ### Columnas BPM · Tono · Valoración
 
 - Tras cada descarga se analiza el tema: BPM (rango 85–175), tono en Camelot y en notación musical, y kbps reales.

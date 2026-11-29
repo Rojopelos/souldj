@@ -167,6 +167,13 @@ many sources share it, the highest bitrate and **Download**. Clicking it moves t
 queue**; the row shows *queued* and then *downloading* with its progress, and if a source fails another copy of the
 same version is tried.
 
+### Year
+
+If a track arrives without a year (e.g. from a Spotify playlist), SoulDJ looks it up before downloading: first on
+iTunes and, if not found, on MusicBrainz, keeping the earliest release year that matches artist and title. That way
+the year subfolder is right. After the download, if it's still missing, it's taken from the file's tags. The year is
+saved in the app and in the file's tags (if it had none), and it's shown in italics in the table.
+
 ### BPM · Key · Rating columns
 
 - After each download the track is analyzed: BPM (85–175 range), key in Camelot and musical notation, and real kbps.

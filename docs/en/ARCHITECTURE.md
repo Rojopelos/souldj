@@ -103,6 +103,15 @@ Manual picks are inserted at the front of `PENDING`, so they go out in the next 
   with `--max-stale-time 900000 --max-retries 3`. If it fails again, it's rescheduled 5 minutes later; **Stop** clears
   `WAITING`.
 
+## Release year
+
+`ensure_year()` runs when processing each track without a year (before searching and downloading): `lookup_year()`
+queries the iTunes Search API (no key; US and Spain) and, with no matches, MusicBrainz (max 1 request/s, with its own
+`User-Agent`). `_matches()` requires the artist to match and at least 75% of the title's words without parentheses;
+the earliest year wins. The result goes to `year` + `year_auto`, cached per session. After downloading, if still
+missing, `year_from_file()` reads it from the tags; `write_tags(year=…)` writes it if the file has none (TDRC, DATE or
+©day).
+
 ## Audio analysis
 
 `analyze_audio(path)` loads up to 90 s from the middle of the track at 22,050 Hz mono.

@@ -498,9 +498,12 @@ def load_list(name):
                 o = old.get((t["artist"], t["title"]))
                 if o:
                     for k in ("status", "results", "final", "final_cat", "error", "oculto", "final_path",
-                              "bpm", "key", "camelot", "kbps", "analisis", "rating"):
+                              "bpm", "key", "camelot", "kbps", "analisis", "rating", "manual_q"):
                         if k in o:
                             t[k] = o[k]
+                    if not t.get("year") and o.get("year"):
+                        t["year"], t["year_auto"] = o["year"], o.get("year_auto", True)
+
                     for r in t.get("results", []):
                         r.pop("state", None)
                         if "base" in r:
@@ -990,8 +993,101 @@ def queue_group(t, vkey, front=False):
     return True
 
 
+# ----------------------------------------------------------------- año de lanzamiento
+
+YEAR_CACHE = {}
+MB_LOCK = threading.Lock()
+
+
+def _http_json(url, timeout=8):
+    req = urllib.request.Request(url, headers={"User-Agent": "SoulDJ/%s ( %s )" % (APP_VERSION, APP_INFO["repo"]),
+                                               "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def _matches(artist, title, got_artist, got_title):
+    a, ga = norm(artist.split(",")[0].split("&")[0]), norm(got_artist)
+    t, gt = norm(re.sub(r"[\(\[].*?[\)\]]", "", title)), norm(re.sub(r"[\(\[].*?[\)\]]", "", got_title))
+    if not t or not gt:
+        return False
+    art_ok = not a or a in ga or ga in a or any(w in ga.split() for w in a.split() if len(w) > 3)
+    tw = [w for w in t.split() if len(w) > 1]
+    tit_ok = gt == t or (tw and sum(w in gt.split() for w in tw) >= max(1, -(-len(tw) * 3 // 4)))
+    return art_ok and tit_ok
+
+
+def lookup_year(artist, title):
+    """Año de lanzamiento original: iTunes Search (sin clave) y, si no, MusicBrainz. Se queda con el más antiguo."""
+    key = (norm(artist), norm(title))
+    if key in YEAR_CACHE:
+        return YEAR_CACHE[key]
+    base = re.sub(r"\s*[\(\[].*?[\)\]]", "", title).strip() or title
+    first = re.split(r",|&| feat\.? | ft\.? | x ", artist, flags=re.I)[0].strip()
+    years = []
+    try:
+        for country in ("US", "ES"):
+            q = urllib.parse.urlencode({"term": "%s %s" % (first, base), "media": "music", "entity": "song",
+                                        "limit": 15, "country": country})
+            d = _http_json("https://itunes.apple.com/search?" + q)
+            for r in d.get("results", []):
+                if r.get("releaseDate") and _matches(artist, title, r.get("artistName", ""), r.get("trackName", "")):
+                    years.append(int(r["releaseDate"][:4]))
+            if years:
+                break
+    except Exception:
+        log_write("año itunes", traceback.format_exc())
+    if not years:
+        try:
+            with MB_LOCK:   # MusicBrainz pide como mucho una petición por segundo
+                time.sleep(1.1)
+                q = urllib.parse.urlencode({"query": 'recording:"%s" AND artist:"%s"' % (base.replace('"', ""), first.replace('"', "")),
+                                            "fmt": "json", "limit": 15})
+                d = _http_json("https://musicbrainz.org/ws/2/recording?" + q)
+            for r in d.get("recordings", []):
+                art = " ".join(c.get("name", "") for c in r.get("artist-credit", []) if isinstance(c, dict))
+                frd = r.get("first-release-date") or ""
+                if re.match(r"^\d{4}", frd) and _matches(artist, title, art, r.get("title", "")):
+                    years.append(int(frd[:4]))
+        except Exception:
+            log_write("año musicbrainz", traceback.format_exc())
+    years = [y for y in years if 1900 < y <= int(time.strftime("%Y"))]
+    y = str(min(years)) if years else ""
+    YEAR_CACHE[key] = y
+    return y
+
+
+def year_from_file(path):
+    try:
+        import mutagen
+        f = mutagen.File(path, easy=True)
+        for k in ("date", "year", "originaldate"):
+            v = (f.get(k) or [""])[0] if f and f.tags else ""
+            m = re.match(r"^(\d{4})", str(v))
+            if m:
+                return m.group(1)
+    except Exception:
+        pass
+    return ""
+
+
+def ensure_year(t):
+    """Si el tema no trae año, lo busca en Internet (antes de descargar, para que la carpeta por año sea correcta)."""
+    if t.get("year") or t.get("free") or t.get("year_buscado"):
+        return
+    t["year_buscado"] = True
+    y = lookup_year(t["artist"], t["title"])
+    if y:
+        t["year"] = y
+        t["year_auto"] = True
+
+
 def process(t, auto_download):
     try:
+        try:
+            ensure_year(t)
+        except Exception:
+            log_write("año", traceback.format_exc())
         if auto_download and not t.get("final"):
             ex = existing_final(t)
             if ex:
@@ -1512,7 +1608,7 @@ def file_bitrate(path):
         return None
 
 
-def write_tags(path, bpm=None, key=None, rating=None, comment=None):
+def write_tags(path, bpm=None, key=None, rating=None, comment=None, year=None):
     """Escribe BPM, tono, valoración (estrellas) y comentario en las etiquetas del archivo."""
     import mutagen
     ext = os.path.splitext(path)[1].lower()
@@ -1533,6 +1629,9 @@ def write_tags(path, bpm=None, key=None, rating=None, comment=None):
                 tags.add(POPM(email="Windows Media Player 9 Series", rating=wmp, count=0))
         if comment:
             tags.setall("COMM", [COMM(encoding=3, lang="spa", desc="", text=comment)])
+        if year and not tags.getall("TDRC") and not tags.getall("TYER"):
+            from mutagen.id3 import TDRC
+            tags.add(TDRC(encoding=3, text=str(year)))
         tags.save(path, v2_version=3)
     elif ext in (".flac", ".ogg", ".opus"):
         f = mutagen.File(path)
@@ -1546,6 +1645,8 @@ def write_tags(path, bpm=None, key=None, rating=None, comment=None):
             f["RATING"] = str(int(rating) * 20)
         if comment:
             f["COMMENT"] = comment
+        if year and not f.get("DATE"):
+            f["DATE"] = str(year)
         f.save()
     elif ext in (".m4a", ".mp4", ".aac"):
         from mutagen.mp4 import MP4
@@ -1558,6 +1659,8 @@ def write_tags(path, bpm=None, key=None, rating=None, comment=None):
             f["----:com.apple.iTunes:RATING"] = [str(int(rating) * 20).encode()]
         if comment:
             f["\xa9cmt"] = [comment]
+        if year and not f.get("\xa9day"):
+            f["\xa9day"] = [str(year)]
         f.save()
     elif ext in (".wav", ".aiff", ".aif"):
         f = mutagen.File(path)
@@ -1576,6 +1679,9 @@ def write_tags(path, bpm=None, key=None, rating=None, comment=None):
                 f.tags.add(POPM(email="Windows Media Player 9 Series", rating={1: 1, 2: 64, 3: 128, 4: 196, 5: 255}[int(rating)], count=0))
         if comment:
             f.tags.setall("COMM", [COMM(encoding=3, lang="spa", desc="", text=comment)])
+        if year and not f.tags.getall("TDRC"):
+            from mutagen.id3 import TDRC
+            f.tags.add(TDRC(encoding=3, text=str(year)))
         f.save()
 
 
@@ -1597,7 +1703,10 @@ def analysis_worker():
                 keytxt = res["camelot"] if CFG.get("formato_tono", "camelot") == "camelot" and res["camelot"] else res["key"]
                 comment = " · ".join(x for x in ["%s BPM" % int(round(res["bpm"])) if res["bpm"] else "",
                                                  "%s (%s)" % (res["camelot"], res["key"]), "%s kbps" % br if br else ""] if x)
-                write_tags(path, bpm=res["bpm"], key=keytxt, comment=comment)
+                if not t.get("year") and not t.get("free"):
+                    t["year"] = year_from_file(path) or lookup_year(t["artist"], t["title"])
+                    t["year_auto"] = bool(t["year"])
+                write_tags(path, bpm=res["bpm"], key=keytxt, comment=comment, year=t.get("year") or None)
                 t.update({"bpm": res["bpm"], "key": res["key"], "camelot": res["camelot"], "kbps": br, "analisis": "ok"})
             except Exception as e:
                 t["analisis"] = "error"

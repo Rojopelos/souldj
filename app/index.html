@@ -1109,7 +1109,7 @@ function render(){
   let h = "";
   for (const t of visibles()){
     h += `<tr id="tr${t.id}" class="track ${PL.cur && PL.cur.id===t.id?"playing":""} ${NUEVOS.has(t.id)?"nuevo":""}"><td><input type="checkbox" ${sel.has(t.id)?"checked":""} onchange="selOne(${t.id},this.checked)"></td>
-      <td class="muted">${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${(t.genre||((S.listas||[]).length>1&&t.lista))?`<div class="muted">${esc(t.genre||"")}${(S.listas||[]).length>1&&t.lista?`${t.genre?" · ":""}📂 ${esc(t.lista.replace(/\.csv$/i,""))}`:""}</div>`:""}</td>
+      <td class="muted"${t.year_auto?` title="Año de lanzamiento buscado automáticamente (iTunes / MusicBrainz) y guardado en las etiquetas" style="font-style:italic"`:""}>${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${(t.genre||((S.listas||[]).length>1&&t.lista))?`<div class="muted">${esc(t.genre||"")}${(S.listas||[]).length>1&&t.lista?`${t.genre?" · ":""}📂 ${esc(t.lista.replace(/\.csv$/i,""))}`:""}</div>`:""}</td>
       <td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td>
       <td>${bkHTML(t)}</td><td>${t.final?starsHTML(t):""}</td>
       <td>${versBtn(t)} <button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button>

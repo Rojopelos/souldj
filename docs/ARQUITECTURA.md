@@ -104,6 +104,15 @@ Las elecciones manuales se insertan al principio de `PENDING`, así que salen en
   con `--max-stale-time 900000 --max-retries 3`. Si vuelve a fallar, se reprograma 5 minutos después; **Parar** vacía
   `WAITING`.
 
+## Año de lanzamiento
+
+`ensure_year()` se ejecuta al procesar cada tema sin año (antes de buscar y descargar): `lookup_year()` consulta la
+API de búsqueda de iTunes (sin clave; EE. UU. y España) y, si no hay coincidencias, MusicBrainz (máx. 1 petición/s,
+con `User-Agent` propio). `_matches()` exige que coincida el artista y al menos el 75 % de las palabras del título sin
+paréntesis; se elige el año más antiguo. Resultado en `year` + `year_auto`, con caché por sesión. Tras descargar, si
+sigue sin año, `year_from_file()` lo lee de las etiquetas; `write_tags(year=…)` lo escribe si el archivo no lo tiene
+(TDRC, DATE o ©day).
+
 ## Análisis de audio
 
 `analyze_audio(path)` carga hasta 90 s del centro del tema a 22.050 Hz en mono.

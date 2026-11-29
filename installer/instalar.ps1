@@ -226,10 +226,12 @@ function Step-Skill($dir) {
 
 function Step-Desktop($dir) {
     $sh = New-Object -ComObject WScript.Shell
-    $lnk = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "SoulDJ.lnk"))
+    $lnk = $sh.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "Iniciar SoulDJ.lnk"))
     $lnk.TargetPath = Join-Path $dir "iniciar_app.bat"
     $lnk.WorkingDirectory = $dir
-    $lnk.IconLocation = "$env:SystemRoot\System32\imageres.dll,103"
+    $lnk.WindowStyle = 7   # minimizado: la consola del lanzador no llega a verse
+    $ico = Join-Path $dir "app\static\souldj.ico"
+    $lnk.IconLocation = if (Test-Path $ico) { $ico } else { "$env:SystemRoot\System32\imageres.dll,103" }
     $lnk.Description = "SoulDJ - descargas de Soulseek para DJs"
     $lnk.Save()
     Log "  ✔ Acceso directo 'SoulDJ' creado en el escritorio"

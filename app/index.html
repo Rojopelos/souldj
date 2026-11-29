@@ -112,7 +112,7 @@
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <div class="right"><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="status" id="status">—</span></div>
+  <div class="right"><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><button class="small" id="btn_salir" onclick="salir()" title="Cierra SoulDJ (guarda el estado y detiene las descargas)">⏻ Salir</button><span class="status" id="status">—</span></div>
 </header>
 <div id="info_modal" class="modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('info_modal')">
   <div class="card" style="width:500px; max-width:92vw">
@@ -298,7 +298,7 @@
   <div class="card cfg">
     <div class="bar">
       <div style="min-width:260px"><label>Lista</label><select id="lista"></select></div>
-      <button onclick="cargar()" style="margin-top:18px">Cargar lista</button>
+      <button onclick="cargar()" style="margin-top:18px" title="Añade la lista a la zona de descargas sin quitar las que ya hay">➕ Añadir a descargas</button>
       <button class="small" onclick="abrir('listas')" style="margin-top:18px">Carpeta de listas</button>
     </div>
     <div class="bar">
@@ -342,6 +342,8 @@
       <button data-f="pendiente">Pendientes</button>
       <button data-f="problema">Sin original / error</button>
     </span>
+    <select id="flista" onchange="saveUI('flista',this.value);render()" style="width:auto; display:none"><option value="">Todas las listas</option></select>
+    <button class="small" id="btnquitar" style="display:none" onclick="quitarLista()" title="Quita esta lista de la zona de descargas (no borra archivos)">✕ Quitar lista</button>
     <select id="fano" onchange="saveUI('fano',this.value);render()" style="width:auto"><option value="">Todos los años</option></select>
   </div>
   <div id="resume" class="card" style="display:none; border-color:var(--warn)">
@@ -506,6 +508,21 @@ async function iaComprobar(forzar){
   cargarPeticiones();
   return s;
 }
+// --- vida de la ventana: latido, salida y cierre
+const CLIENT_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+function latido(){ fetch("/api/ping?id=" + CLIENT_ID, {cache:"no-store"}).catch(()=>{}); }
+latido(); setInterval(latido, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) latido(); });
+window.addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/adios", JSON.stringify({id: CLIENT_ID})); } catch(e){} });
+window.addEventListener("beforeunload", e => { if (S && S.busy && !SALIENDO) { e.preventDefault(); e.returnValue = ""; } });
+let SALIENDO = false;
+async function salir(){
+  if (S && S.busy && !confirm("Hay descargas o búsquedas en marcha. Si sales se paran (podrás continuarlas la próxima vez). ¿Salir?")) return;
+  SALIENDO = true;
+  try { await api("/api/salir", {}); } catch(e){}
+  document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#8b95a3;font:15px Segoe UI"><div style="font-size:28px;font-weight:700;color:#e6e9ee"><span style="color:#4fb3ff">Soul</span>DJ se ha cerrado</div><div>Ya puedes cerrar esta ventana.</div></div>';
+  setTimeout(() => window.close(), 400);
+}
 // --- información y donaciones
 let INFO = null;
 async function cargarInfo(){ if (!INFO) INFO = await api("/api/info"); return INFO; }
@@ -628,13 +645,22 @@ async function buscarLibre(){ const q=$("q").value.trim(); if(!q) return; await 
 async function borrarLibre(){ await api("/api/borrar_libre",{}); refresh(); }
 // --- descargas
 async function cargar(){
-  const r = await api("/api/cargar",{lista:$("lista").value});
+  const nombre = $("lista").value; if (!nombre) return;
+  const r = await api("/api/cargar",{lista:nombre});
   if (r.error) { $("status").textContent=r.error; return; }
-  open.clear(); sel.clear();
   await refresh();
-  // al importar una lista, todas las pistas pendientes quedan marcadas para descargar
-  S.tracks.filter(t=>!t.final && !t.oculto).forEach(t=>sel.add(t.id));
-  $("selall").checked = true; selOne(-1,false); render();
+  // las pistas pendientes de la lista añadida quedan marcadas para descargar (las demás listas no se tocan)
+  const nuevos = new Set(r.ids||[]);
+  S.tracks.filter(t=>nuevos.has(t.id) && !t.final && !t.oculto).forEach(t=>sel.add(t.id));
+  selOne(-1,false); render();
+  $("status").textContent = r.aviso || `«${nombre.replace(/\.csv$/i,"")}» añadida a descargas · ${S.listas.length} ${S.listas.length===1?"lista":"listas"}`;
+}
+async function quitarLista(){
+  const l = $("flista").value; if (!l) return;
+  if (!confirm(`¿Quitar «${l.replace(/\.csv$/i,"")}» de la zona de descargas? No se borra ningún archivo y puedes volver a añadirla cuando quieras.`)) return;
+  const r = await api("/api/quitar_lista",{lista:l});
+  if (r.error) { $("status").textContent = r.error; return; }
+  saveUI("flista",""); refresh();
 }
 async function ejecutar(modo, ids){ await api("/api/ejecutar",{modo, ids: ids && ids.length? ids : null}); refresh(); }
 async function reintentarFallidas(){ const r = await api("/api/reintentar_fallidas",{}); $("status").textContent = r.n+" temas en cola para reintentar"; refresh(); }
@@ -650,7 +676,7 @@ async function limpiar(){ const r = await api("/api/limpiar_completados",{}); $(
 async function mostrarOcultos(){ await api("/api/mostrar_ocultos",{}); refresh(); }
 function destinoTxt(){
   const c = S.config||{}; let p = c.carpeta_descargas||"";
-  if (c.carpeta_por_lista && S.lista) p += "\\" + S.lista.replace(/\.csv$/i,"");
+  if (c.carpeta_por_lista && (S.listas||[]).length) p += "\\" + ((S.listas.length===1) ? S.listas[0].replace(/\.csv$/i,"") : "<nombre de cada lista>");
   if (c.subcarpetas_por_ano) p += "\\<año>";
   return "Se guardará en: " + p;
 }
@@ -670,9 +696,10 @@ function bestIdx(t){
 }
 function isProb(t){ return ["no encontrado","error","solo versiones"].includes(t.status); }
 function visibles(){
-  const fa = $("fano").value;
+  const fa = $("fano").value, fl = $("flista").value;
   return S.tracks.filter(t=>{
     if (t.oculto) return false;
+    if (fl && t.lista!==fl) return false;
     if (fa && String(t.year)!==fa) return false;
     if (filtro==="descargado") return t.status==="descargado";
     if (filtro==="pendiente") return t.status!=="descargado" && !isProb(t);
@@ -809,6 +836,11 @@ function versBtn(t){
 }
 function render(){
   // años
+  const ls = S.listas||[], fl0 = $("flista").value || UI.flista || "", fl = ls.includes(fl0) ? fl0 : "";
+  $("flista").innerHTML = '<option value="">Todas las listas</option>' + ls.map(l=>`<option value="${esc(l)}" ${l===fl?"selected":""}>${esc(l.replace(/\.csv$/i,""))}</option>`).join("");
+  $("flista").style.display = ls.length>1 ? "" : "none";
+  $("btnquitar").style.display = (ls.length===1 || fl) ? "" : "none";
+  if (ls.length===1) $("flista").value = ls[0];
   const years = [...new Set(S.tracks.map(t=>t.year).filter(Boolean))], fa = $("fano").value || UI.fano || "";
   $("fano").innerHTML = '<option value="">Todos los años</option>' + years.map(y=>`<option ${String(y)===fa?"selected":""}>${esc(y)}</option>`).join("");
   // descargas
@@ -817,14 +849,14 @@ function render(){
   let h = "";
   for (const t of visibles()){
     h += `<tr class="track ${PL.cur && PL.cur.id===t.id?"playing":""}"><td><input type="checkbox" ${sel.has(t.id)?"checked":""} onchange="selOne(${t.id},this.checked)"></td>
-      <td class="muted">${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${t.genre?`<div class="muted">${esc(t.genre)}</div>`:""}</td>
+      <td class="muted">${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${(t.genre||((S.listas||[]).length>1&&t.lista))?`<div class="muted">${esc(t.genre||"")}${(S.listas||[]).length>1&&t.lista?`${t.genre?" · ":""}📂 ${esc(t.lista.replace(/\.csv$/i,""))}`:""}</div>`:""}</td>
       <td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td>
       <td>${bkHTML(t)}</td><td>${t.final?starsHTML(t):""}</td>
       <td>${versBtn(t)} <button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button>
           <div class="retry" id="rr${t.id}"><input id="ra${t.id}" value="${esc(t.s_artist)}" placeholder="artista"><input id="rt${t.id}" value="${esc(t.s_title)}" placeholder="título"><button class="small" onclick="reintentar(${t.id})">Buscar</button></div></td></tr>`;
     if (open.has(t.id) && t.results.length) h += versionsHTML(t, 9);
   }
-  $("tb").innerHTML = h || `<tr><td colspan="9" class="muted">Elige una lista y pulsa "Cargar lista".</td></tr>`;
+  $("tb").innerHTML = h || `<tr><td colspan="9" class="muted">Elige una lista y pulsa "Añadir a descargas".</td></tr>`;
   const oc = S.tracks.filter(t=>t.oculto).length;
   $("btnocultos").style.display = oc? "" : "none"; $("btnocultos").textContent = `Mostrar ${oc} ocultos`;
   $("destino").textContent = destinoTxt();
@@ -841,7 +873,7 @@ function render(){
 async function refresh(){
   S = await api("/api/estado");
   const an = S.analisis||{}; const antxt = (an.cola||an.actual) ? ` · 🎚 analizando${an.cola?" ("+an.cola+" en cola)":""}` : "";
-  $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola${S.speed?" · ⬇ "+fmtSpeed(S.speed):""}` : (S.lista? "Listo · "+S.lista : "Sin lista cargada")) + antxt;
+  $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola${S.speed?" · ⬇ "+fmtSpeed(S.speed):""}` : ((S.listas||[]).length ? "Listo · " + (S.listas.length===1 ? S.listas[0].replace(/\.csv$/i,"") : S.listas.length+" listas") : "Sin listas en descargas")) + antxt;
   const a = document.activeElement;
   if (!a || a.type==="checkbox" || !["INPUT","TEXTAREA","SELECT"].includes(a.tagName)) render();
 }

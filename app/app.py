@@ -55,6 +55,7 @@ DEFAULT_CONFIG = {
     "carpeta_por_lista": False,
     "extra_args": [],
     "claude_exe": "",
+    "listas_abiertas": [],
     "ventana_app": True,
 }
 
@@ -369,8 +370,9 @@ def parse_results(text):
 # ----------------------------------------------------------------- estado
 
 LOCK = threading.RLock()
-STATE = {"lista": None, "tracks": [], "libre": [], "busy": False, "current": "", "stop": False, "msg": ""}
-FREE_ID = [100000]
+STATE = {"lista": None, "listas": [], "tracks": [], "libre": [], "busy": False, "current": "", "stop": False, "msg": ""}
+FREE_ID = [10000000]
+NEXT_ID = [1]   # ids únicos para los temas de todas las listas cargadas
 JOBS = queue.Queue()
 
 
@@ -384,12 +386,12 @@ LIBRE_PATH = os.path.join(STATE_DIR, "_busqueda_libre.json")
 def save_state():
     with LOCK:
         try:
-            if STATE["lista"]:
-                tmp = state_path(STATE["lista"]) + ".tmp"
+            for name in STATE.get("listas", []):
+                tmp = state_path(name) + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump(STATE["tracks"], f, ensure_ascii=False)
-                os.replace(tmp, state_path(STATE["lista"]))
-                write_report()
+                    json.dump([t for t in STATE["tracks"] if t.get("lista") == name], f, ensure_ascii=False)
+                os.replace(tmp, state_path(name))
+                write_report(name)
             with open(LIBRE_PATH, "w", encoding="utf-8") as f:
                 json.dump(STATE["libre"][:200], f, ensure_ascii=False)
         except Exception:
@@ -413,21 +415,22 @@ def restore_session():
                 FREE_ID[0] = max(FREE_ID[0], max(t["id"] for t in libre))
         except Exception:
             pass
-    last = CFG.get("ultima_lista")
-    if last and os.path.exists(os.path.join(LISTS_DIR, last)):
-        try:
-            load_list(last)
-        except Exception:
-            log_write("excepcion restaurando", traceback.format_exc())
+    abiertas = CFG.get("listas_abiertas") or ([CFG["ultima_lista"]] if CFG.get("ultima_lista") else [])
+    for name in abiertas:
+        if os.path.exists(os.path.join(LISTS_DIR, name)):
+            try:
+                load_list(name)
+            except Exception:
+                log_write("excepcion restaurando", traceback.format_exc())
 
 
-def write_report():
-    path = os.path.join(BASE_DIR, "informe_" + safe_filename(os.path.splitext(STATE["lista"])[0]) + ".csv")
+def write_report(name):
+    path = os.path.join(BASE_DIR, "informe_" + safe_filename(os.path.splitext(name)[0]) + ".csv")
     try:
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, delimiter=";")
             w.writerow(["Año", "Artista", "Título", "Estado", "Archivo final", "Versión bajada", "Versiones encontradas"])
-            for t in STATE["tracks"]:
+            for t in [x for x in STATE["tracks"] if x.get("lista") == name]:
                 w.writerow([t.get("year", ""), t["artist"], t["title"], t["status"], t.get("final", ""),
                             CAT_LABEL.get(t.get("final_cat", ""), ""), len(t.get("results", []))])
     except Exception:
@@ -489,17 +492,51 @@ def load_list(name):
                     t.pop("prog", None)
         except Exception:
             pass
+    with LOCK:
+        for t in tracks:
+            t["id"] = NEXT_ID[0]
+            NEXT_ID[0] += 1
+            t["lista"] = name
+        listas = STATE.setdefault("listas", [])
+        if name in listas:
+            # Ya estaba cargada: se recarga solo si ninguno de sus temas está en marcha
+            if any(x.get("lista") == name and x["status"] in ACTIVE_STATES for x in STATE["tracks"]):
+                return "ya_cargada"
+            pos = next((i for i, x in enumerate(STATE["tracks"]) if x.get("lista") == name), len(STATE["tracks"]))
+            rest = [x for x in STATE["tracks"] if x.get("lista") != name]
+            STATE["tracks"] = rest[:pos] + tracks + rest[pos:]
+        else:
+            listas.append(name)
+            STATE["tracks"] = STATE["tracks"] + tracks
+        STATE["lista"] = name
     for t in tracks:
         if t.get("final") and t.get("analisis") in ("pendiente", "analizando"):
             t["analisis"] = "pendiente"
             ANALYSIS_Q.put(t["id"])
-    with LOCK:
-        STATE["lista"] = name
-        STATE["tracks"] = tracks
-    if CFG.get("ultima_lista") != name:
-        CFG["ultima_lista"] = name
-        save_config()
+    CFG["ultima_lista"] = name
+    CFG["listas_abiertas"] = list(STATE["listas"])
+    save_config()
     save_state()
+    return "ok"
+
+
+ACTIVE_STATES = ("buscando", "descargando", "en cola")
+
+
+def unload_list(name):
+    """Quita una lista de la zona de descargas (sus archivos y su estado guardado se conservan)."""
+    with LOCK:
+        if any(x.get("lista") == name and x["status"] in ACTIVE_STATES for x in STATE["tracks"]):
+            return False
+        save_state()
+        STATE["tracks"] = [x for x in STATE["tracks"] if x.get("lista") != name]
+        if name in STATE.get("listas", []):
+            STATE["listas"].remove(name)
+        STATE["lista"] = STATE["listas"][-1] if STATE["listas"] else ""
+    CFG["listas_abiertas"] = list(STATE["listas"])
+    CFG["ultima_lista"] = STATE["lista"]
+    save_config()
+    return True
 
 
 # ----------------------------------------------------------------- lógica principal
@@ -532,8 +569,9 @@ def final_name(t, res=None, cat=None, ext=".mp3"):
 
 def out_dir(t):
     d = CFG["carpeta_descargas"]
-    if CFG.get("carpeta_por_lista") and not t.get("free") and STATE.get("lista"):
-        d = os.path.join(d, safe_filename(os.path.splitext(STATE["lista"])[0]))
+    lista = t.get("lista") or STATE.get("lista")
+    if CFG.get("carpeta_por_lista") and not t.get("free") and lista:
+        d = os.path.join(d, safe_filename(os.path.splitext(lista)[0]))
     if CFG.get("subcarpetas_por_ano") and t.get("year"):
         d = os.path.join(d, safe_filename(str(t["year"])))
     return d
@@ -1648,6 +1686,11 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, {"peticiones": out})
         elif p == "/api/info":
             json_response(self, APP_INFO)
+        elif p == "/api/ping":
+            cid = (urllib.parse.parse_qs(urlparse(self.path).query).get("id") or ["?"])[0][:40]
+            CLIENTS[cid] = time.time()
+            LAST_BYE["t"] = None
+            json_response(self, {"ok": True})
         elif p == "/api/cuenta":
             json_response(self, cuenta_leer())
         elif p == "/api/ia_estado":
@@ -1656,7 +1699,7 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, ia_estado())
         elif p == "/api/estado":
             with LOCK:
-                json_response(self, {"lista": STATE["lista"], "tracks": STATE["tracks"], "libre": STATE["libre"], "busy": STATE["busy"],
+                json_response(self, {"lista": STATE["lista"], "listas": STATE.get("listas", []), "tracks": STATE["tracks"], "libre": STATE["libre"], "busy": STATE["busy"],
                                      "config": {"carpeta_descargas": CFG["carpeta_descargas"], "subcarpetas_por_ano": CFG.get("subcarpetas_por_ano", False),
                                                 "carpeta_por_lista": CFG.get("carpeta_por_lista", False),
                                                 "bitrate_minimo": CFG["bitrate_minimo"],
@@ -1674,10 +1717,13 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         b = self.body()
         if p == "/api/cargar":
-            if STATE["busy"]:
-                return json_response(self, {"error": "Espera a que termine o pulsa Parar"}, 409)
-            load_list(b["lista"])
-            json_response(self, {"ok": True})
+            res = load_list(b["lista"])
+            ids = [t["id"] for t in STATE["tracks"] if t.get("lista") == b["lista"]]
+            json_response(self, {"ok": True, "ids": ids,
+                                 "aviso": "Esa lista ya está en descargas y tiene temas en marcha; no se ha recargado." if res == "ya_cargada" else ""})
+        elif p == "/api/quitar_lista":
+            ok = unload_list(b.get("lista", ""))
+            json_response(self, {"ok": ok} if ok else {"error": "Esa lista tiene temas en cola o descargando; párala antes de quitarla."})
         elif p == "/api/ejecutar":
             auto = b.get("modo") == "auto"
             ids = b.get("ids")
@@ -1951,6 +1997,13 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
             json_response(self, {"ok": True})
+        elif p == "/api/adios":
+            CLIENTS.pop(str(b.get("id", "?"))[:40], None)
+            LAST_BYE["t"] = time.time()
+            json_response(self, {"ok": True})
+        elif p == "/api/salir":
+            json_response(self, {"ok": True})
+            threading.Timer(0.5, lambda: shutdown("botón Salir")).start()
         elif p == "/api/abrir":
             path = {"descargas": CFG["carpeta_descargas"], "logs": LOG_DIR, "peticiones": REQ_DIR}.get(b.get("que"), LISTS_DIR)
             os.makedirs(path, exist_ok=True)
@@ -2021,15 +2074,121 @@ def open_app_window(url):
     webbrowser.open(url)
 
 
+# ----------------------------------------------------------------- arranque, ventana oculta y salida
+
+CLIENTS = {}          # ventanas abiertas de la interfaz: id -> último latido
+LAST_BYE = {"t": None}
+
+
+def fix_std_streams():
+    """Con pythonw no hay consola: la salida va a app/logs/souldj.log."""
+    if sys.stdout is None or sys.stderr is None:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        f = open(os.path.join(LOG_DIR, "souldj.log"), "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stdout or f
+        sys.stderr = sys.stderr or f
+
+
+def hide_console():
+    """Si se arrancó con python.exe, oculta la ventana negra y desactiva su botón de cerrar."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        k32, u32 = ctypes.windll.kernel32, ctypes.windll.user32
+        hwnd = k32.GetConsoleWindow()
+        if hwnd:
+            menu = u32.GetSystemMenu(hwnd, False)
+            if menu:
+                u32.DeleteMenu(menu, 0xF060, 0)   # SC_CLOSE: la "X" de la ventana negra deja de funcionar
+            u32.ShowWindow(hwnd, 0)               # SW_HIDE
+    except Exception:
+        pass
+
+
+def register_protocol():
+    """Registra souldj:// para que la aplicación instalada pueda arrancar SoulDJ si está cerrado."""
+    if os.name != "nt":
+        return
+    try:
+        import winreg
+        exe = sys.executable
+        w = os.path.join(os.path.dirname(exe), "pythonw.exe")
+        if os.path.isfile(w):
+            exe = w
+        cmd = '"%s" "%s" "%%1"' % (exe, os.path.abspath(__file__))
+        base = r"Software\Classes\souldj"
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:SoulDJ")
+            winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r"\shell\open\command") as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
+    except Exception:
+        log_write("protocolo", traceback.format_exc())
+
+
+def already_running(port):
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/info" % port, timeout=2) as r:
+            return b"SoulDJ" in r.read()
+    except Exception:
+        return False
+
+
+def shutdown(reason=""):
+    """Guarda el estado, para Sockseek y cierra SoulDJ."""
+    log_write("salida", "Cierre: %s" % reason)
+    STATE["stop"] = True
+    try:
+        with LOCK:
+            save_state()
+    except Exception:
+        pass
+    pr = CURRENT_PROC["p"]
+    if pr:
+        try:
+            pr.kill()
+        except Exception:
+            pass
+    os._exit(0)
+
+
+def watchdog():
+    """Cierra SoulDJ cuando se cierra la última ventana de la interfaz: al recibir su aviso de salida (8 s de
+    margen por si solo se recarga) o si ninguna da señales en 3 minutos (Chrome ralentiza las minimizadas)."""
+    while True:
+        time.sleep(2)
+        now = time.time()
+        for cid, ts in list(CLIENTS.items()):
+            if now - ts > 180:
+                CLIENTS.pop(cid, None)
+        if not CLIENTS and LAST_BYE["t"] and now - LAST_BYE["t"] > 8:
+            shutdown("ventana cerrada")
+        if not CLIENTS and LAST_BYE["t"] is None and getattr(watchdog, "visto", False):
+            shutdown("sin señal de la interfaz")
+        if CLIENTS:
+            watchdog.visto = True
+
+
 def main():
+    fix_std_streams()
+    from_protocol = any(str(x).lower().startswith("souldj:") for x in sys.argv[1:])
+    port = CFG["puerto_web"]
+    url = "http://127.0.0.1:%d/" % port
+    if already_running(port):
+        if not from_protocol:
+            open_app_window(url)
+        return
+    hide_console()
+    register_protocol()
     if not os.path.exists(CFG["sockseek"]):
         print("No encuentro sockseek.exe en", CFG["sockseek"], "- edita app\\config.json")
     restore_session()
-    port = CFG["puerto_web"]
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    url = "http://127.0.0.1:%d/" % port
-    print("SoulDJ funcionando en", url, "(cierra esta ventana para salir)")
-    threading.Timer(1.0, lambda: open_app_window(url)).start()
+    print("SoulDJ funcionando en", url)
+    threading.Thread(target=watchdog, daemon=True).start()
+    if not from_protocol:   # desde souldj:// la ventana ya está abierta y se recarga sola
+        threading.Timer(1.0, lambda: open_app_window(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

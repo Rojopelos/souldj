@@ -1,9 +1,13 @@
 # Manual de uso
 
-Abre SoulDJ con el acceso directo o con `iniciar_app.bat`. Se abre una ventana negra, que tiene que quedarse abierta
-mientras uses la app, y la interfaz en una ventana de aplicación maximizada (Chrome o Edge en modo `--app`, sin
+Abre SoulDJ con el acceso directo «Iniciar SoulDJ», con la aplicación instalada o con `iniciar_app.bat`. SoulDJ funciona
+sin ventana negra y abre la interfaz en una ventana de aplicación maximizada (Chrome o Edge en modo `--app`, sin
 pestañas ni barra de direcciones). Si no tienes Chrome ni Edge, se abre en tu navegador normal; también puedes entrar
-en `http://127.0.0.1:8765`. Para volver a la pestaña normal, pon `"ventana_app": false` en `app/config.json`.
+en `http://127.0.0.1:8765`.
+
+**Salir.** Usa el botón **⏻ Salir** de la cabecera, o cierra la ventana: SoulDJ guarda el estado, para las descargas y se
+cierra solo unos segundos después (si hay descargas en marcha, la ventana te pide confirmación). Lo que estuviera en
+cola se puede continuar la próxima vez. Si abres SoulDJ cuando ya está en marcha, solo se abre su ventana. Para volver a la pestaña normal, pon `"ventana_app": false` en `app/config.json`.
 
 **Instalar como aplicación.** Pulsa **⬇ Instalar como aplicación** (arriba a la derecha) o, en el menú de Chrome,
 *Enviar, guardar y compartir → Instalar página como aplicación*. SoulDJ tendrá icono propio, ventana sin barra de
@@ -63,7 +67,11 @@ Se reconocen las columnas habituales: `Artist`/`Artista`, `Title`/`Track Name`/`
 
 ### Panel superior
 
-- **Lista**: elige un CSV de `listas\` y pulsa **Cargar lista**. Todas las pistas pendientes quedan marcadas.
+- **Lista**: elige un CSV de `listas\` y pulsa **➕ Añadir a descargas**. La lista se suma a las que ya hay (no las
+  sustituye) y sus pistas pendientes quedan marcadas. Lo mismo pasa con las listas que llegan del marcador, de la IA o
+  de «Pegar lista». Con más de una lista aparece un filtro **Todas las listas / <lista>**, cada tema indica su lista
+  (📂) y se guarda en la carpeta de *su* lista. **✕ Quitar lista** la saca de la zona de descargas sin borrar archivos
+  (no se puede mientras tenga temas en cola). Al reabrir SoulDJ vuelven todas las listas que tenías.
 - **Carpeta de descargas**: escríbela o elígela con **Examinar…**.
 - **Carpeta con nombre de la lista** y **Subcarpetas por año**: si marcas las dos, la estructura queda
   `Descargas\<lista>\<año>\`. La línea "Se guardará en…" muestra la ruta real.

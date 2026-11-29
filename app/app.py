@@ -726,7 +726,7 @@ ERRORS_ES = [
 QUEUE_ERRORS = ("too many files", "too many megabytes", "queue", "stale", "timed out", "cola llena", "quedó parada", "tiempo de espera")
 WAITING = []          # temas que solo se pueden conseguir esperando la cola de un usuario
 WAIT_RETRY_S = 300    # cada cuánto se reintenta (cuando no hay más descargas pendientes)
-WAIT_STALE_MS = 900000  # en esos intentos se espera hasta 15 min sin progreso antes de rendirse
+WAIT_STALE_MS = 600000  # en esos intentos se espera hasta 10 min sin progreso antes de rendirse
 
 
 def is_queue_error(text):
@@ -864,6 +864,23 @@ def run_batch(batch=None, extra=None):
     STATE["current"] = "Descargando %d a la vez: %s" % (len(batch), names[:120])
     out = ""
     done_flag = {"v": False}
+    esperando = all(a == "espera" for _, _, a in batch)
+    interrumpido = {"si": False}
+    if esperando:
+        # Un intento de espera en cola no debe bloquear: si llega trabajo nuevo, se corta y se reprograma
+        def vigilar():
+            while not done_flag["v"]:
+                if PRIORITY or PENDING or not JOBS.empty() or STATE.get("stop"):
+                    interrumpido["si"] = True
+                    pr = CURRENT_PROC["p"]
+                    if pr:
+                        try:
+                            pr.kill()
+                        except Exception:
+                            pass
+                    return
+                time.sleep(1)
+        threading.Thread(target=vigilar, daemon=True).start()
     mon = threading.Thread(target=monitor_progress, args=(tmp, batch, done_flag), daemon=True)
     mon.start()
     try:
@@ -904,6 +921,13 @@ def run_batch(batch=None, extra=None):
                 why = error_for(out, r)
                 if is_queue_error(why):
                     r["cola"] = True
+                if auto == "espera" and interrumpido["si"] and not STATE.get("stop"):
+                    # se cortó para dejar paso a otro trabajo: vuelve a la espera sin contar el intento
+                    t["espera"]["proximo"] = time.time() + 60
+                    t["status"] = "esperando cola"
+                    if t not in WAITING:
+                        WAITING.append(t)
+                    continue
                 if auto == "espera":
                     # sigue en la cola del usuario: se vuelve a intentar más tarde
                     esp = t.setdefault("espera", {})

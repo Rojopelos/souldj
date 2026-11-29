@@ -150,8 +150,9 @@ cualquier otra versión.
 
 **Último recurso: esperar en la cola.** Si todas las fuentes que quedan solo fallaron porque el usuario estaba
 ocupado (cola llena, descarga parada), el tema pasa a **esperando cola**: SoulDJ se pone a la cola del mejor de esos
-usuarios y lo reintenta cada 5 minutos, con hasta 15 minutos de espera por intento, siempre que no haya otras
-descargas en marcha. Mejor tarde que nunca. **■ Parar** cancela la espera.
+usuarios y lo reintenta cada 5 minutos, con hasta 10 minutos de espera por intento, siempre que no haya otras
+descargas en marcha. Si mientras espera pides otra cosa (descargar, reintentar, buscar a mano), la espera se corta al
+momento y se retoma después, así que nunca bloquea al resto. Mejor tarde que nunca. **■ Parar** cancela la espera.
 
 ### Versión original y nombres
 

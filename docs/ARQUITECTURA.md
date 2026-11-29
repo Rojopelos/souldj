@@ -101,8 +101,9 @@ Las elecciones manuales se insertan al principio de `PENDING`, así que salen en
   queda con `cola=True`. Cuando no quedan más fuentes, `start_waiting()` pone el tema en **esperando cola** con la
   mejor de esas copias y lo añade a `WAITING`.
 - El *worker*, cuando no hay búsquedas ni descargas pendientes, lanza los temas de `WAITING` cuyo `proximo` ha vencido
-  con `--max-stale-time 900000 --max-retries 3`. Si vuelve a fallar, se reprograma 5 minutos después; **Parar** vacía
-  `WAITING`.
+  con `--max-stale-time 600000 --max-retries 3`. Si vuelve a fallar, se reprograma 5 minutos después. Un hilo vigila
+  el lote y lo corta en cuanto llega trabajo nuevo (`PRIORITY`, `PENDING` o `JOBS`); entonces el tema vuelve a la
+  espera en 60 s sin contar el intento. **Parar** vacía `WAITING`.
 
 ## Año de lanzamiento
 

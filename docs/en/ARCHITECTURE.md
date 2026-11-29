@@ -100,8 +100,9 @@ Manual picks are inserted at the front of `PENDING`, so they go out in the next 
   gets `cola=True`. When no sources are left, `start_waiting()` sets the track to **esperando cola** (waiting in queue)
   with the best of those copies and adds it to `WAITING`.
 - When there are no pending searches or downloads, the worker runs the `WAITING` tracks whose `proximo` time has passed
-  with `--max-stale-time 900000 --max-retries 3`. If it fails again, it's rescheduled 5 minutes later; **Stop** clears
-  `WAITING`.
+  with `--max-stale-time 600000 --max-retries 3`. If it fails again, it's rescheduled 5 minutes later. A thread watches
+  the batch and cuts it as soon as new work arrives (`PRIORITY`, `PENDING` or `JOBS`); the track then goes back to
+  waiting in 60 s without counting the attempt. **Stop** clears `WAITING`.
 
 ## Release year
 

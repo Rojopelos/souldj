@@ -149,7 +149,9 @@ first; when downloaded they're saved in its folder with its name, like any other
 
 **Last resort: waiting in the queue.** If every remaining source only failed because the user was busy (full queue,
 stalled transfer), the track switches to **waiting in queue**: SoulDJ queues up with the best of those users and
-retries every 5 minutes, waiting up to 15 minutes per attempt, whenever nothing else is downloading. Better late than
+retries every 5 minutes, waiting up to 10 minutes per attempt, whenever nothing else is downloading. If you ask for
+something else while it waits (download, retry, manual search), the wait is cut immediately and resumed later, so it
+never blocks anything else. Better late than
 never. **■ Stop** cancels the wait.
 
 ### Original version and file names

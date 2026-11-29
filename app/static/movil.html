@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0d11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>SoulDJ · Móvil</title>
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<style>
+  :root { --bg:#0a0d11; --panel:#141a21; --line:#232c37; --text:#e8ecf1; --muted:#8a95a4; --acc:#4fb3ff; --ok:#3fd07a; --warn:#f5c542; --err:#ff6b6b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 20px); }
+  header { display:flex; align-items:center; gap:10px; padding:14px 16px 6px; }
+  .logo { font:700 24px system-ui; letter-spacing:-.03em; } .logo span { color:var(--acc); }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--muted); margin-left:auto; }
+  .dot.on { background:var(--ok); box-shadow:0 0 10px var(--ok); } .dot.off { background:var(--err); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; margin:10px 14px; padding:14px 16px; }
+  .estado { font-size:14.5px; color:#cfd8e3; min-height:20px; word-break:break-word; }
+  .speed { font:700 34px ui-monospace, Menlo, monospace; color:var(--ok); margin:4px 0 0; }
+  .speed small { font-size:15px; color:var(--muted); font-weight:500; }
+  .bar { height:10px; border-radius:6px; background:#1f2730; overflow:hidden; display:flex; margin:12px 0 8px; }
+  .bar i { display:block; height:100%; }
+  .nums { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; text-align:center; }
+  .nums b { display:block; font-size:22px; } .nums span { font-size:11.5px; color:var(--muted); }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 14px; }
+  button { font:600 15.5px system-ui; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:14px; padding:15px 10px; cursor:pointer; }
+  button:active { transform:scale(.98); }
+  button.prim { background:var(--acc); color:#06121d; border-color:var(--acc); grid-column:1 / -1; font-size:17px; }
+  button.stop { color:var(--err); border-color:#5a1d1d; }
+  button[disabled] { opacity:.45; }
+  h3 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:16px 18px 4px; }
+  .item { padding:10px 0; border-bottom:1px solid var(--line); font-size:14.5px; }
+  .item:last-child { border-bottom:0; }
+  .item .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item .s { font-size:12.5px; color:var(--muted); margin-top:2px; }
+  .item .e { font-size:12.5px; color:var(--err); margin-top:2px; }
+  .pb { height:5px; border-radius:3px; background:#1f2730; margin-top:6px; overflow:hidden; } .pb i { display:block; height:100%; background:var(--acc); }
+  .row { display:flex; align-items:center; gap:10px; } .row .t { flex:1; min-width:0; }
+  .mini { padding:7px 12px; font-size:13px; border-radius:10px; }
+  .vacío, .vacio { color:var(--muted); font-size:14px; padding:6px 0; }
+  .lista { display:flex; justify-content:space-between; font-size:14.5px; padding:6px 0; }
+  .lista span:last-child { color:var(--muted); font-variant-numeric:tabular-nums; }
+  footer { text-align:center; color:var(--muted); font-size:12.5px; margin-top:18px; }
+  footer a { color:var(--acc); }
+  .toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 18px); transform:translateX(-50%); background:#1e2a36; border:1px solid #2f4357; padding:10px 16px; border-radius:12px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; max-width:90vw; }
+  .toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<header><div class="logo"><span>Soul</span>DJ</div><span style="color:var(--muted);font-size:14px">📱</span><div class="dot" id="dot" title=""></div></header>
+
+<div class="card">
+  <div class="estado" id="estado">Conectando…</div>
+  <div class="speed" id="speed">—</div>
+  <div class="bar" id="bar"></div>
+  <div class="nums">
+    <div><b id="n_ok" style="color:var(--ok)">–</b><span id="l_ok">descargados</span></div>
+    <div><b id="n_marcha" style="color:var(--acc)">–</b><span id="l_marcha">en marcha</span></div>
+    <div><b id="n_pend">–</b><span id="l_pend">pendientes</span></div>
+    <div><b id="n_err" style="color:var(--err)">–</b><span id="l_err">con error</span></div>
+  </div>
+</div>
+
+<div class="btns">
+  <button class="prim" id="b_desc" onclick="descargar()">⬇ Descargar pendientes</button>
+  <button id="b_reint" onclick="accion('/api/reintentar_fallidas', {}, 'Reintentando los fallidos')">↻ Reintentar fallidos</button>
+  <button class="stop" id="b_parar" onclick="if(confirm(T('¿Parar todas las búsquedas y descargas?'))) accion('/api/parar', {}, 'Parado')">■ Parar</button>
+  <button id="b_cont" onclick="accion('/api/continuar', {}, 'Continuando')" style="display:none;grid-column:1/-1">▶ Continuar lo que se quedó a medias</button>
+</div>
+
+<h3 id="h_baj">Descargando ahora</h3>
+<div class="card" id="bajando"><div class="vacio">—</div></div>
+
+<h3 id="h_err">Con error</h3>
+<div class="card" id="errores"><div class="vacio">—</div></div>
+
+<h3 id="h_list">Listas</h3>
+<div class="card" id="listas"><div class="vacio">—</div></div>
+
+<footer><span id="ver"></span> · <a href="/" id="l_full">Abrir la app completa</a> · <a href="#" onclick="cambiarIdioma();return false" id="l_lang">English</a></footer>
+<div class="toast" id="toast"></div>
+
+<script>
+  // ---- idioma: castellano o inglés (se recuerda en el móvil)
+  const EN = {
+    "Conectando…":"Connecting…", "descargados":"downloaded", "en marcha":"in progress", "pendientes":"pending", "con error":"with errors",
+    "⬇ Descargar pendientes":"⬇ Download pending", "↻ Reintentar fallidos":"↻ Retry failed", "■ Parar":"■ Stop",
+    "▶ Continuar lo que se quedó a medias":"▶ Resume what was left halfway", "Descargando ahora":"Downloading now", "Con error":"With errors",
+    "Listas":"Lists", "Abrir la app completa":"Open the full app", "¿Parar todas las búsquedas y descargas?":"Stop all searches and downloads?",
+    "Reintentando los fallidos":"Retrying failed tracks", "Parado":"Stopped", "Continuando":"Resuming", "Nada descargándose ahora mismo.":"Nothing downloading right now.",
+    "Ningún error.":"No errors.", "No hay listas en la zona de descargas.":"No lists in the download area.", "Sin conexión con SoulDJ: ¿está encendido el ordenador?":"No connection with SoulDJ: is the computer on?",
+    "↻":"↻", "No hay temas pendientes.":"No pending tracks.", "temas en cola":"tracks queued", "Trabajando":"Working", "En reposo":"Idle", "y":"and", "más":"more"
+  };
+  let LANG = localStorage.getItem("souldj_lang_m") || (/^es\b/i.test(navigator.language) ? "es" : "en");
+  const T = s => LANG === "en" ? (EN[s] || s) : s;
+  function traducirFijos(){
+    document.documentElement.lang = LANG;
+    document.querySelectorAll("button, h3, .nums span, #l_full").forEach(el => { if (!el.dataset.es) el.dataset.es = el.textContent; el.textContent = T(el.dataset.es); });
+    document.getElementById("l_lang").textContent = LANG === "en" ? "Español" : "English";
+  }
+  function cambiarIdioma(){ LANG = LANG === "en" ? "es" : "en"; localStorage.setItem("souldj_lang_m", LANG); traducirFijos(); pintar(); }
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const vel = b => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB/s" : Math.round(b / 1024) + " KB/s";
+  let D = null, fallos = 0;
+
+  function toast(msg){ const t = $("toast"); t.textContent = T(msg); t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2200); }
+
+  async function cargar(){
+    try {
+      const r = await fetch("/api/movil", {cache:"no-store"});
+      if (r.status === 401) { location.reload(); return; }
+      D = await r.json(); fallos = 0;
+    } catch(e) { fallos++; }
+    pintar();
+  }
+
+  function pintar(){
+    $("dot").className = "dot " + (fallos > 1 ? "off" : D ? "on" : "");
+    if (!D) { if (fallos > 1) $("estado").textContent = T("Sin conexión con SoulDJ: ¿está encendido el ordenador?"); return; }
+    if (fallos > 1) $("estado").textContent = T("Sin conexión con SoulDJ: ¿está encendido el ordenador?");
+    else $("estado").textContent = D.estado || (D.busy ? T("Trabajando") : T("En reposo"));
+    $("speed").innerHTML = D.speed || D.bajando.length ? `⬇ ${vel(D.speed)} <small>· ${D.bajando.length}</small>` : `<small>⬇ 0 KB/s</small>`;
+    const err = D.n_errores, pend = D.pendientes.length, tot = Math.max(1, D.total);
+    $("n_ok").textContent = D.ok; $("n_marcha").textContent = D.marcha; $("n_pend").textContent = pend; $("n_err").textContent = err;
+    $("bar").innerHTML = `<i style="width:${D.ok*100/tot}%;background:var(--ok)"></i><i style="width:${D.marcha*100/tot}%;background:var(--acc)"></i><i style="width:${err*100/tot}%;background:var(--err)"></i>`;
+    $("b_desc").disabled = !pend;
+    $("b_reint").disabled = !err;
+    $("b_parar").disabled = !D.busy;
+    $("b_cont").style.display = D.interrumpidos ? "" : "none";
+    $("bajando").innerHTML = D.bajando.length ? D.bajando.map(b => `<div class="item"><div class="t">${esc(b.t)}</div>
+        <div class="s">${esc(b.l)}${b.v ? " · " + vel(b.v) : ""}${b.p != null ? " · " + b.p + "%" : ""}</div>
+        <div class="pb"><i style="width:${b.p || 3}%"></i></div></div>`).join("") : `<div class="vacio">${T("Nada descargándose ahora mismo.")}</div>`;
+    $("errores").innerHTML = D.errores.length ? D.errores.map(e => `<div class="item row"><div class="t"><div class="t">${esc(e.t)}</div><div class="e">${esc(e.e)}</div></div>
+        <button class="mini" onclick="accion('/api/ejecutar', {modo:'auto', ids:[${e.id}]}, 'Reintentando los fallidos')">↻</button></div>`).join("")
+        + (err > D.errores.length ? `<div class="vacio">${T("y")} ${err - D.errores.length} ${T("más")}…</div>` : "")
+      : `<div class="vacio">${T("Ningún error.")}</div>`;
+    $("listas").innerHTML = D.listas.length ? D.listas.map(l => `<div class="lista"><span>${esc(l.n)}</span><span>${l.ok} / ${l.total}</span></div>`).join("")
+      : `<div class="vacio">${T("No hay listas en la zona de descargas.")}</div>`;
+    $("ver").textContent = "v" + D.version;
+  }
+
+  async function accion(url, body, msg){
+    try {
+      await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+      toast(msg);
+    } catch(e) { toast("Sin conexión con SoulDJ: ¿está encendido el ordenador?"); }
+    setTimeout(cargar, 400);
+  }
+  function descargar(){
+    if (!D || !D.pendientes.length) { toast("No hay temas pendientes."); return; }
+    accion("/api/ejecutar", {modo:"auto", ids:D.pendientes}, `${D.pendientes.length} ${T("temas en cola")}`);
+  }
+
+  traducirFijos();
+  cargar();
+  setInterval(() => { if (!document.hidden) cargar(); }, 2500);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) cargar(); });
+</script>
+</body>
+</html>

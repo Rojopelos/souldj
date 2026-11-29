@@ -2721,7 +2721,8 @@ class Handler(BaseHTTPRequestHandler):
     def send_static(self, p):
         name = os.path.basename(p)
         path = os.path.join(RES_DIR, "static", name)
-        types = {".png": "image/png", ".js": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json"}
+        types = {".png": "image/png", ".js": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json",
+                 ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml"}
         if not os.path.isfile(path):
             self.send_response(404); self.end_headers(); return
         with open(path, "rb") as f:
@@ -2741,7 +2742,37 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.track(self._do_POST)
 
+    def remoto_ok(self):
+        """En el servidor de la red local, solo pasa quien trae el código del QR (en la URL o en su cookie)."""
+        if not getattr(self.server, "remoto", False):
+            return True
+        tok = token_movil()
+        q = urlparse(self.path).query
+        k = dict(x.split("=", 1) for x in q.split("&") if "=" in x).get("k", "")
+        cookie = self.headers.get("Cookie", "")
+        if k and k == tok:
+            # primera visita desde el QR: se guarda en el móvil y se quita de la dirección
+            self.send_response(302)
+            self.send_header("Set-Cookie", "souldj_k=%s; Max-Age=31536000; Path=/; SameSite=Strict; HttpOnly" % tok)
+            self.send_header("Location", urlparse(self.path).path or "/m")
+            self.end_headers()
+            return False
+        if ("souldj_k=" + tok) in cookie:
+            return True
+        msg = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+               "<body style='background:#0a0d11;color:#e8ecf1;font:17px system-ui;padding:30px'>"
+               "<h2>🔒 SoulDJ</h2><p>Para entrar, escanea el código QR que aparece en SoulDJ, en tu ordenador: botón 📱 Móvil.</p>"
+               "<p style='color:#8a95a4'>To get in, scan the QR code shown in SoulDJ on your computer: 📱 Mobile button.</p>").encode()
+        self.send_response(401)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(msg)))
+        self.end_headers()
+        self.wfile.write(msg)
+        return False
+
     def track(self, fn):
+        if not self.remoto_ok():
+            return
         p = self.path.split("?")[0]
         vivo = p not in ("/api/adios",)
         if vivo:
@@ -2781,6 +2812,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_audio(int(m.group(2)))
         if p in ("/sw.js", "/manifest.webmanifest") or p.startswith("/static/"):
             return self.send_static(p)
+        if p == "/m":
+            return self.send_static("/static/movil.html")
+        if p == "/api/movil":
+            return json_response(self, resumen_movil())
+        if p == "/api/movil_config":
+            if getattr(self.server, "remoto", False):
+                return json_response(self, {"error": "solo desde el ordenador"})
+            return json_response(self, {"activo": bool(REMOTO["srv"]), "url": url_movil(), "ip": ip_local(),
+                                        "puerto": CFG.get("puerto_movil", 8766), "error": REMOTO["error"]})
         if p == "/":
             with open(os.path.join(RES_DIR, "index.html"), "rb") as f:
                 data = f.read()
@@ -3045,6 +3085,14 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/abrir_chrome":
             ok = abrir_en_chrome("http://127.0.0.1:%d/#sub=o_pl" % CFG.get("puerto_web", 8765))
             json_response(self, {"ok": ok} if ok else {"error": "No encuentro Google Chrome en este ordenador."})
+        elif p == "/api/movil_config":
+            if getattr(self.server, "remoto", False):
+                return json_response(self, {"error": "solo desde el ordenador"})
+            if b.get("nuevo_codigo"):
+                CFG["token_movil"] = ""
+                token_movil()
+            ok = remoto_activar(bool(b.get("activo")))
+            json_response(self, {"ok": ok, "activo": bool(REMOTO["srv"]), "url": url_movil(), "error": REMOTO["error"]})
         elif p == "/api/renombrar":
             json_response(self, renombrar_archivo(b))
         elif p == "/api/buscar_manual":
@@ -3548,6 +3596,81 @@ def shutdown(reason=""):
     os._exit(0)
 
 
+# ----------------------------------------------------------------- acceso desde el móvil
+# Un segundo servidor, solo si lo activas, escucha en tu red local (0.0.0.0, puerto 8766) para controlar SoulDJ
+# desde el móvil en la misma Wi-Fi. Toda petición necesita el código secreto que va en el QR; sin él, nada.
+
+class ServidorRemoto(ThreadingHTTPServer):
+    remoto = True
+    daemon_threads = True
+
+
+REMOTO = {"srv": None, "error": ""}
+
+
+def ip_local():
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))   # no envía nada: solo averigua por qué tarjeta de red saldría
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def token_movil():
+    if not CFG.get("token_movil"):
+        import secrets
+        CFG["token_movil"] = secrets.token_urlsafe(9)
+        save_config()
+    return CFG["token_movil"]
+
+
+def url_movil():
+    return "http://%s:%d/m?k=%s" % (ip_local(), CFG.get("puerto_movil", 8766), token_movil())
+
+
+def remoto_activar(on):
+    if on and not REMOTO["srv"]:
+        try:
+            srv = ServidorRemoto(("0.0.0.0", CFG.get("puerto_movil", 8766)), Handler)
+        except OSError as e:
+            REMOTO["error"] = "No se pudo abrir el puerto %s: %s" % (CFG.get("puerto_movil", 8766), e.strerror or e)
+            return False
+        REMOTO["srv"], REMOTO["error"] = srv, ""
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    elif not on and REMOTO["srv"]:
+        srv, REMOTO["srv"] = REMOTO["srv"], None
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+    CFG["acceso_movil"] = bool(on)
+    save_config()
+    return True
+
+
+def resumen_movil():
+    """Lo justo para el móvil (el estado completo pesa varios MB)."""
+    ts = STATE["tracks"]
+    err = [t for t in ts if t["status"] in ("error", "no encontrado") and not t.get("final")]
+    bajando = [{"id": t["id"], "t": "%s - %s" % (t.get("artist"), t.get("title")) if t.get("artist") else t.get("title"),
+                "p": (t.get("prog") or {}).get("pct") if isinstance(t.get("prog"), dict) else None,
+                "v": (t.get("prog") or {}).get("speed", 0) if isinstance(t.get("prog"), dict) else 0,
+                "l": (t.get("lista") or "")[:-4]} for t in ts if t["status"] == "descargando"]
+    listas = []
+    for l in STATE.get("listas", []):
+        lt = [t for t in ts if t.get("lista") == l]
+        listas.append({"n": l[:-4] if l.lower().endswith(".csv") else l, "total": len(lt), "ok": sum(1 for t in lt if t.get("final"))})
+    return {"version": APP_VERSION, "busy": STATE["busy"], "estado": estado_actual(), "pausa": en_pausa(),
+            "speed": velocidad_total(), "total": len(ts), "ok": sum(1 for t in ts if t.get("final")),
+            "marcha": sum(1 for t in ts if t["status"] in ACTIVE_STATES),
+            "pendientes": [t["id"] for t in ts if not t.get("final") and t["status"] in ("pendiente", "encontrado")],
+            "errores": [{"id": t["id"], "t": "%s - %s" % (t.get("artist"), t.get("title")) if t.get("artist") else t.get("title"),
+                         "e": (t.get("error") or "")[:160]} for t in err[:30]], "n_errores": len(err),
+            "interrumpidos": sum(1 for t in ts if t.get("interrumpido")),
+            "bajando": bajando, "listas": listas}
+
+
 def watchdog():
     """Cierra SoulDJ cuando se cierra la última ventana: tras el aviso de salida, si en 10 s no queda ninguna
     ventana dando señales ni llega ninguna petición (y no hay ninguna en curso, como leer un PDF grande);
@@ -3559,8 +3682,8 @@ def watchdog():
             if now - ts > 180:
                 CLIENTS.pop(cid, None)
         quiet = now - ACTIVITY["t"]
-        if ACTIVITY["en_curso"] > 0:
-            continue
+        if ACTIVITY["en_curso"] > 0 or REMOTO["srv"]:
+            continue   # con el acceso móvil activo SoulDJ sigue en marcha aunque cierres la ventana
         if not CLIENTS and LAST_BYE["t"] and now - LAST_BYE["t"] > 10 and quiet > 10:
             shutdown("ventana cerrada")
         if getattr(watchdog, "visto", False) and quiet > 180:
@@ -3634,6 +3757,8 @@ def main():
         print("No encuentro Sockseek en", CFG["sockseek"], "- edita app/config.json")
     restore_session()
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    if CFG.get("acceso_movil"):
+        remoto_activar(True)
     print("SoulDJ funcionando en", url)
     threading.Thread(target=watchdog, daemon=True).start()
     if not from_protocol:   # desde souldj:// la ventana ya está abierta y se recarga sola

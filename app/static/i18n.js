@@ -28,6 +28,10 @@
     ", en una ventana normal con la barra de marcadores\n      (esta ventana de SoulDJ no la tiene).": ", in a normal window with the bookmarks bar\n      (this SoulDJ window doesn't have it).", "🌐 Abrir SoulDJ en Chrome": "🌐 Open SoulDJ in Chrome", "o escribe": "or type", "en Chrome.": "in Chrome.", "No encuentro Google Chrome en este ordenador.": "I can't find Google Chrome on this computer.",
     "en esa misma ventana de Chrome": "in that same Chrome window",
     "Velocidad de descarga ahora mismo (todas las descargas juntas)": "Current download speed (all downloads together)",
+    "📱 Móvil": "📱 Mobile", "Ver y controlar SoulDJ desde el móvil": "View and control SoulDJ from your phone", "📱 SoulDJ en el móvil": "📱 SoulDJ on your phone",
+    "Permitir el acceso desde el móvil": "Allow access from the phone", "Abre la": "Open your phone's", "del móvil y apunta al código.": "and point it at the code.", "cámara": "camera",
+    "Toca el enlace que aparece.": "Tap the link that appears.", "Opcional: en el menú del navegador,": "Optional: in the browser menu,", "«Añadir a pantalla de inicio»": "«Add to Home screen»", "y la tendrás como una app.": "and you'll have it like an app.",
+    "O escribe en el móvil:": "Or type on the phone:", "🔑 Cambiar código": "🔑 Change code", "¿Cambiar el código? El móvil que ya estaba conectado tendrá que volver a escanear el QR.": "Change the code? The phone already connected will have to scan the QR again.",
     "ver log": "view log", "Ver log": "View log", "Buscar a mano": "Search manually", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
     "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
     "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",
@@ -221,6 +225,8 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^Mira cómo van las descargas y contrólalas \(descargar, parar, reintentar\) desde el móvil, conectado a la$/, "See how downloads are going and control them (download, stop, retry) from your phone, connected to the"],
+    [/^misma Wi-Fi$/, "same Wi-Fi"], [/^que este ordenador\.$/, "as this computer."],
     [/^⬇ ([\d.]+ [KM]B\/s) · (\d+) temas?$/, (m, s, n) => `⬇ ${s} · ${n} track${n==="1"?"":"s"}`],
     [/^✔ Estás en una ventana normal de Google Chrome: arrastra el botón verde a la barra de marcadores \(si no la ves:$/, "✔ You're in a normal Google Chrome window: drag the green button to the bookmarks bar (if you can't see it:"],
     [/^⏸ Soulseek no responde: SoulDJ espera y reintenta a las (\d\d:\d\d)(.*)$/, "⏸ Soulseek isn't responding: SoulDJ waits and retries at $1$2"],

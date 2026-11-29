@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="/static/i18n.js"></script>
+<script src="/static/qrcode.js"></script>
 <link rel="icon" href="/static/favicon.png">
 <meta name="theme-color" content="#1a1f26">
 <style>
@@ -188,7 +189,7 @@
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="langsel" title="Idioma / Language"><button class="small" data-lang="es" onclick="I18N.set('es')" title="Español"><svg viewBox="0 0 30 20" width="22" height="15" aria-hidden="true"><rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/></svg></button><button class="small" data-lang="en" onclick="I18N.set('en')" title="English"><svg viewBox="0 0 60 30" width="22" height="15" aria-hidden="true"><clipPath id="ukc"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="ukt"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#ukc)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg></button></span></div>
+  <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><button class="small" onclick="abrirMovil()" id="btn_movil" title="Ver y controlar SoulDJ desde el móvil">📱 Móvil</button><span class="langsel" title="Idioma / Language"><button class="small" data-lang="es" onclick="I18N.set('es')" title="Español"><svg viewBox="0 0 30 20" width="22" height="15" aria-hidden="true"><rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/></svg></button><button class="small" data-lang="en" onclick="I18N.set('en')" title="English"><svg viewBox="0 0 60 30" width="22" height="15" aria-hidden="true"><clipPath id="ukc"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="ukt"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#ukc)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg></button></span></div>
 </header>
 <div id="info_modal" class="modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('info_modal')">
   <div class="card" style="width:500px; max-width:92vw">
@@ -234,6 +235,32 @@
     <p class="muted" style="font-size:12px">Se cambia el nombre del archivo en su carpeta; la extensión se mantiene. Las etiquetas (artista, título, año…) no se tocan.</p>
     <div id="rn_msg" style="min-height:20px"></div>
     <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('ren_modal')">Cancelar</button><button class="primary" onclick="renombrar()">✏️ Renombrar</button></div>
+  </div>
+</div>
+<div id="movil_modal" style="display:none; position:fixed; inset:0; z-index:53; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('movil_modal')">
+  <div class="card" style="width:620px; max-width:95vw">
+    <h2 style="font-size:20px">📱 SoulDJ en el móvil</h2>
+    <p class="muted" style="margin-top:0">Mira cómo van las descargas y contrólalas (descargar, parar, reintentar) desde el móvil, conectado a la <b>misma Wi-Fi</b> que este ordenador.</p>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:600;margin:6px 0 12px"><input type="checkbox" id="mv_on" onchange="movilActivar(this.checked)" style="width:auto"> Permitir el acceso desde el móvil</label>
+    <div id="mv_info" style="display:none">
+      <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+        <div id="mv_qr" style="background:#fff;padding:10px;border-radius:12px;line-height:0"></div>
+        <div style="flex:1;min-width:220px">
+          <ol style="margin:0;padding-left:18px;line-height:1.7">
+            <li>Abre la <b>cámara</b> del móvil y apunta al código.</li>
+            <li>Toca el enlace que aparece.</li>
+            <li>Opcional: en el menú del navegador, <b>«Añadir a pantalla de inicio»</b> y la tendrás como una app.</li>
+          </ol>
+          <p class="muted" style="font-size:12px;word-break:break-all;margin:10px 0 0">O escribe en el móvil: <code id="mv_url"></code></p>
+        </div>
+      </div>
+      <div class="warn-box" style="margin-top:14px;font-size:12.5px">🔒 El código del QR es la llave: quien lo tenga y esté en tu Wi-Fi puede controlar SoulDJ. No lo compartas. Si crees que alguien lo tiene, pulsa <b>Cambiar código</b> y el anterior deja de valer.<br>
+      🪟 La primera vez, Windows puede preguntar si permites el acceso a la red: elige <b>redes privadas</b> y pulsa <b>Permitir</b>.<br>
+      💡 Mientras esté activado, SoulDJ sigue funcionando aunque cierres su ventana (para cerrarlo del todo, desactívalo).<br>
+      🌍 ¿Fuera de casa? Instala <a href="https://tailscale.com/" target="_blank" rel="noopener">Tailscale</a> (gratis) en el ordenador y en el móvil, y usa la dirección de Tailscale del ordenador con el puerto <span id="mv_port">8766</span>.</div>
+    </div>
+    <div id="mv_msg" style="min-height:18px;margin-top:8px"></div>
+    <div class="bar" style="justify-content:flex-end"><button class="small" id="mv_new" onclick="movilActivar(true, true)" style="display:none">🔑 Cambiar código</button><button class="small primary" onclick="cerrarModal('movil_modal')">Cerrar</button></div>
   </div>
 </div>
 <div id="log_modal" style="display:none; position:fixed; inset:0; z-index:53; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('log_modal')">
@@ -912,6 +939,25 @@ function colorLog(tx){
     out.push(`<div>${linea(l) || "&nbsp;"}</div>`);
   }
   return out.join("");
+}
+// ---- acceso desde el móvil
+function pintarMovil(c){
+  $("mv_on").checked = !!c.activo;
+  $("mv_info").style.display = c.activo ? "" : "none";
+  $("mv_new").style.display = c.activo ? "" : "none";
+  $("mv_msg").innerHTML = c.error ? `<span class="err">${esc(c.error)}</span>` : "";
+  $("mv_port").textContent = c.puerto || 8766;
+  $("btn_movil").classList.toggle("ok-btn", !!c.activo);
+  if (c.activo && c.url) {
+    $("mv_url").textContent = c.url;
+    try { const qr = qrcode(0, "M"); qr.addData(c.url); qr.make(); $("mv_qr").innerHTML = qr.createSvgTag({cellSize:5, margin:0, scalable:false}); }
+    catch(e) { $("mv_qr").textContent = ""; }
+  }
+}
+async function abrirMovil(){ $("movil_modal").style.display = "flex"; pintarMovil(await api("/api/movil_config")); }
+async function movilActivar(on, nuevo){
+  if (nuevo && !confirm("¿Cambiar el código? El móvil que ya estaba conectado tendrá que volver a escanear el QR.")) return;
+  pintarMovil(await api("/api/movil_config", {activo:on, nuevo_codigo:!!nuevo}));
 }
 // ---- renombrar un archivo descargado
 let REN = null;

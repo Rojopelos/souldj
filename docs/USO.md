@@ -208,6 +208,23 @@ archivo. El año se guarda en la app y en las etiquetas del archivo (si no tení
 Todo se guarda solo: configuración, lista cargada, resultados, búsquedas y vista. Si cierras a mitad de un trabajo,
 al volver aparece **▶ Continuar donde lo dejé**.
 
+## 📱 SoulDJ en el móvil
+
+Para ver cómo van las descargas y controlarlas desde el móvil (en la **misma Wi-Fi** que el ordenador):
+
+1. Pulsa **📱 Móvil** (arriba a la derecha) y marca **Permitir el acceso desde el móvil**.
+2. Escanea el código QR con la cámara del móvil y toca el enlace. Si quieres, añádela a la pantalla de inicio
+   (menú del navegador → «Añadir a pantalla de inicio») y la tendrás como una app.
+3. Verás la velocidad, cuántos temas van descargados, en marcha, pendientes y con error, lo que se está bajando con su
+   porcentaje, los errores (con ↻ para reintentar cada uno) y tus listas. Botones: **Descargar pendientes**,
+   **Reintentar fallidos**, **Parar** y **Continuar**. Abajo, **Abrir la app completa** abre la interfaz entera.
+
+- El código del QR es la llave: sin él no se entra. **Cambiar código** invalida el anterior.
+- La primera vez, Windows puede pedir permiso de red: elige **redes privadas** → **Permitir**.
+- Mientras esté activado, SoulDJ sigue funcionando aunque cierres la ventana; desactívalo para que se cierre al salir.
+- Fuera de casa: instala [Tailscale](https://tailscale.com/) (gratis) en el ordenador y en el móvil y usa la dirección
+  de Tailscale del ordenador con el puerto 8766.
+
 ## Informe
 
 Cada lista genera `informe_<lista>.csv` (separado por `;`) con el estado, el archivo final y la versión descargada

@@ -207,6 +207,23 @@ saved in the app and in the file's tags (if it had none), and it's shown in ital
 Everything is saved automatically: settings, loaded lists, results, searches and view. If you close in the middle of a
 job, **▶ Resume where I left off** appears when you come back.
 
+## 📱 SoulDJ on your phone
+
+To see how downloads are going and control them from your phone (on the **same Wi-Fi** as the computer):
+
+1. Click **📱 Mobile** (top right) and tick **Allow access from the phone**.
+2. Scan the QR code with the phone's camera and tap the link. If you like, add it to the Home screen
+   (browser menu → "Add to Home screen") and you'll have it like an app.
+3. You'll see the speed, how many tracks are downloaded, in progress, pending and with errors, what's downloading with
+   its percentage, the errors (with ↻ to retry each one) and your lists. Buttons: **Download pending**, **Retry failed**,
+   **Stop** and **Resume**. At the bottom, **Open the full app** opens the whole interface.
+
+- The QR code is the key: without it nobody gets in. **Change code** invalidates the previous one.
+- The first time, Windows may ask for network permission: choose **private networks** → **Allow**.
+- While it's on, SoulDJ keeps running even if you close its window; turn it off so it closes when you exit.
+- Away from home: install [Tailscale](https://tailscale.com/) (free) on the computer and the phone and use the
+  computer's Tailscale address with port 8766.
+
 ## Report
 
 Each list produces `informe_<list>.csv` (`;`-separated) with the status, final file and downloaded version of each

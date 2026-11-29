@@ -53,6 +53,10 @@ and 🗑 to delete them. If you close the window while generating, the log resum
 
 ### 🎧 Playlist (browser bookmarklet)
 
+> **Only works in Google Chrome**, in a normal window with the bookmarks bar. The SoulDJ app window doesn't have one:
+> click **🌐 Open SoulDJ in Chrome** on this tab (or type `http://127.0.0.1:8765` in Chrome). If you don't have Chrome, the
+> tab tells you and links to its download.
+
 1. Drag the **📥 SoulDJ** button to Chrome's bookmarks bar. If you don't see the bar, press `Ctrl+Shift+B`.
 2. Open a playlist or album on **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport,
    Billboard or 1001Tracklists** (set tracklists, an artist's tracks and charts: if the list has several pages the bookmarklet reads them all, and importing another page with the same list name adds its tracks to the ones already there) (including Billboard's year-end charts, which keep each track's year) and wait for it to load.

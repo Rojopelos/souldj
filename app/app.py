@@ -2801,6 +2801,9 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, {"ok": True})
         elif p == "/api/cuenta":
             json_response(self, cuenta_leer())
+        elif p == "/api/chrome":
+            json_response(self, {"instalado": bool(find_chrome()), "mac": sys.platform == "darwin",
+                                 "url": "http://127.0.0.1:%d/" % CFG.get("puerto_web", 8765)})
         elif p == "/api/ia_estado":
             if "forzar=1" in (urlparse(self.path).query or ""):
                 _DEEP["hecho"] = False
@@ -3016,6 +3019,9 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(REQ_DIR, fichero), "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=2)
             json_response(self, {"ok": True, "archivo": d["archivo_lista"], "fichero": fichero})
+        elif p == "/api/abrir_chrome":
+            ok = abrir_en_chrome("http://127.0.0.1:%d/#sub=o_pl" % CFG.get("puerto_web", 8765))
+            json_response(self, {"ok": ok} if ok else {"error": "No encuentro Google Chrome en este ordenador."})
         elif p == "/api/renombrar":
             json_response(self, renombrar_archivo(b))
         elif p == "/api/buscar_manual":
@@ -3261,6 +3267,37 @@ def find_app_browser():
             return p
     mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     return mac if os.path.isfile(mac) else None
+
+
+def find_chrome():
+    """Google Chrome (el marcador de playlists está pensado para él)."""
+    if os.name == "nt":
+        for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+            f = os.path.join(os.environ.get(k, ""), r"Google\Chrome\Application\chrome.exe")
+            if os.environ.get(k) and os.path.isfile(f):
+                return f
+        return None
+    mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    for f in (mac, os.path.expanduser("~" + mac)):
+        if os.path.isfile(f):
+            return f
+    for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        p = shutil.which(n)
+        if p:
+            return p
+    return None
+
+
+def abrir_en_chrome(url):
+    """Abre SoulDJ en una ventana NORMAL de Chrome (con barra de marcadores), no en la ventana de aplicación."""
+    exe = find_chrome()
+    if not exe:
+        return False
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", "-na", "Google Chrome", "--args", "--new-window", url], close_fds=True)
+    else:
+        subprocess.Popen([exe, "--new-window", url], close_fds=True)
+    return True
 
 
 def find_installed_app():

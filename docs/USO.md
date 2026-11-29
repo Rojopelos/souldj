@@ -52,7 +52,11 @@ no se completaron y 🗑 para borrarlas. Si cierras la ventana mientras se gener
 
 ### 🎧 Playlist (marcador del navegador)
 
-1. Arrastra el botón **📥 SoulDJ** a la barra de marcadores de Chrome. Si no ves la barra, pulsa `Ctrl+Mayús+B`.
+> **Solo funciona en Google Chrome**, en una ventana normal con la barra de marcadores. La ventana de aplicación de
+> SoulDJ no la tiene: pulsa **🌐 Abrir SoulDJ en Chrome** en esta pestaña (o escribe `http://127.0.0.1:8765` en Chrome).
+> Si no tienes Chrome, la pestaña te lo dice y enlaza a su descarga.
+
+1. Arrastra el botón **📥 SoulDJ** a la barra de marcadores de Chrome. Si no ves la barra, pulsa `Ctrl+Mayús+B` (`⌘+Mayús+B` en Mac).
 2. Abre una playlist o un álbum en la web de **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music,
    SoundCloud, Tidal, Beatport, Billboard o 1001Tracklists** (tracklists de sesiones, temas de un artista y charts: si la lista tiene varias páginas, el marcador las lee todas; y si importas otra página con el mismo nombre de lista, sus temas se suman a los que ya había) (también las listas de fin de año de Billboard, que guardan el año de cada tema) y espera a que cargue.
 3. Pulsa el marcador. Baja solo por la página, cuenta los temas y abre SoulDJ con la lista ya rellenada en

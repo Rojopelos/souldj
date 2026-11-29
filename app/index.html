@@ -13,7 +13,7 @@
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
   header { position:sticky; top:0; z-index:5; background:var(--panel); border-bottom:1px solid var(--line); padding:0 18px; display:flex; align-items:stretch; gap:22px; min-height:64px; }
-  header .right { margin-left:auto; display:flex; align-items:center; gap:14px; }
+  header .right { margin-left:auto; display:flex; align-items:center; gap:8px; }
   h1 { font-size:30px; line-height:1; margin:0; align-self:center; letter-spacing:-.5px; font-weight:700; }
   h1 span { color:var(--acc); }
   a { color:var(--acc); }
@@ -21,9 +21,20 @@
   .tab { padding:9px 16px; border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; cursor:pointer; color:var(--muted); }
   .tab.on { background:var(--bg); border-color:var(--line); color:var(--text); }
   .status { color:var(--muted); font-size:13px; }
-  section { display:none; padding:16px 18px 60px; }
+  section { display:none; padding:16px 18px 64px; }
+  footer { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--panel); border-top:1px solid var(--line);
+           padding:7px 18px; display:flex; align-items:center; gap:16px; font-size:13px; color:var(--muted); }
+  footer .status { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sp, .bar.sp { margin:0 0 14px; }
+  .resume { display:none; align-items:center; gap:10px; border-color:var(--warn); margin:0 0 14px; padding:12px 16px; }
+  .resume b { flex:1; }
+  .pbar { display:flex; height:10px; border-radius:6px; overflow:hidden; background:#232a33; border:1px solid var(--line); }
+  .pbar div { height:100%; transition:width .6s; }
+  .pbar .g { background:var(--ok); } .pbar .r { background:var(--err); } .pbar .b { background:var(--acc); }
+  .pleg { display:flex; flex-wrap:wrap; gap:16px; font-size:12px; color:var(--muted); margin-top:5px; }
+  .pleg i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
   section.on { display:block; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px; max-width:1100px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px; }
   .card h2 { font-size:15px; margin:0 0 10px; }
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
   label { display:block; font-size:12px; color:var(--muted); margin-bottom:3px; }
@@ -69,7 +80,7 @@
   .prog .fill { height:100%; background:linear-gradient(90deg, var(--acc), var(--ok)); transition:width .8s; }
   .prog .txt { font-size:11px; color:var(--muted); margin-top:2px; white-space:nowrap; }
   .reqlist div { padding:6px 0; border-bottom:1px dashed var(--line); }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; max-width:1100px; margin-bottom:16px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; margin-bottom:16px; }
   .tile { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; cursor:pointer; transition:.15s; }
   .tile:hover { border-color:var(--acc); transform:translateY(-1px); }
   .tile.on { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
@@ -83,7 +94,7 @@
   .seg button.on { background:var(--acc); color:#08121c; font-weight:600; }
   .toprow { display:flex; gap:14px; align-items:stretch; flex-wrap:wrap; }
   .toprow > .card { margin-bottom:14px; }
-  .toprow > .card.cfg { flex:0 1 1100px; }
+  .toprow > .card.cfg { flex:1 1 640px; }
   .player { flex:1 1 360px; min-width:340px; max-width:none; display:flex; flex-direction:column; justify-content:center; gap:10px;
             background:linear-gradient(135deg,#1a1f26,#141a22); }
   .display { background:#070a0d; border:1px solid #23303c; border-radius:8px; padding:10px 14px; font-family:Consolas, "Courier New", monospace; overflow:hidden; }
@@ -112,7 +123,7 @@
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
   </div>
-  <div class="right"><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><button class="small" id="btn_salir" onclick="salir()" title="Cierra SoulDJ (guarda el estado y detiene las descargas)">⏻ Salir</button><span class="status" id="status">—</span></div>
+  <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small primary" id="btn_instalar" style="display:none" onclick="instalarApp()" title="Instala SoulDJ como aplicación: ventana propia, icono en el escritorio y en la barra de tareas">⬇ Instalar como aplicación</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button></div>
 </header>
 <div id="info_modal" class="modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('info_modal')">
   <div class="card" style="width:500px; max-width:92vw">
@@ -304,11 +315,16 @@
     <div class="bar">
       <div class="grow"><label>Carpeta de descargas</label><input type="text" id="carpeta" onchange="guardarConfig()"></div>
       <button onclick="examinar()" style="margin-top:18px">Examinar…</button>
-      <label style="margin-top:18px; display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px" title="Crea una carpeta con el nombre de la lista dentro de la carpeta de descargas"><input type="checkbox" id="porlista" onchange="guardarConfig()"> Carpeta con nombre de la lista</label>
-      <label style="margin-top:18px; display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px" title="Si también está marcada la carpeta de lista, los años van dentro de ella"><input type="checkbox" id="subano" onchange="guardarConfig()"> Subcarpetas por año</label>
-      <div style="width:110px"><label>Bitrate mín.</label><input type="number" id="bitrate" onchange="guardarConfig()"></div>
-      <div style="width:120px"><label>Simultáneas</label><select id="simul" onchange="guardarConfig()"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
-      <button onclick="abrir('descargas')" style="margin-top:18px">📁 Abrir</button>
+    </div>
+    <div class="bar"><button onclick="abrir('descargas')" title="Abre la carpeta de descargas en el Explorador">📁 Abrir descargas</button><span class="muted" id="destino" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0"></span></div>
+    <div class="bar" style="margin-bottom:0; gap:14px">
+      <label style="display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px; margin:0" title="Crea una carpeta con el nombre de la lista dentro de la carpeta de descargas"><input type="checkbox" id="porlista" onchange="guardarConfig()"> Carpeta con nombre de la lista</label>
+      <label style="display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px; margin:0" title="Si también está marcada la carpeta de lista, los años van dentro de ella"><input type="checkbox" id="subano" onchange="guardarConfig()"> Subcarpetas por año</label>
+      <span style="flex:1"></span>
+      <span style="display:flex; gap:14px; white-space:nowrap">
+      <label style="display:flex; gap:6px; align-items:center; margin:0">Bitrate mín. <input type="number" id="bitrate" onchange="guardarConfig()" style="width:80px"></label>
+      <label style="display:flex; gap:6px; align-items:center; margin:0">Simultáneas <select id="simul" onchange="guardarConfig()" style="width:64px"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+      </span>
     </div>
   </div>
   <div class="card player">
@@ -328,7 +344,7 @@
     <audio id="audio" preload="metadata"></audio>
   </div>
  </div>
-  <div class="bar">
+  <div class="bar sp">
     <button class="primary" onclick="ejecutar('auto', seleccion())">⬇ Descargar originales <span id="selinfo"></span></button>
     <button onclick="ejecutar('buscar', seleccion())">🔎 Solo buscar versiones</button>
     <button onclick="reintentarFallidas()">↻ Reintentar fallidas</button>
@@ -336,6 +352,8 @@
     <button onclick="limpiar()" title="Oculta de la tabla los temas ya descargados">🧹 Limpiar completados</button>
     <button onclick="analizar()" title="Analiza BPM y tono de los temas descargados que aún no lo tienen">🎚 Analizar BPM/tono</button>
     <button class="small" onclick="mostrarOcultos()" id="btnocultos" style="display:none"></button>
+  </div>
+  <div class="bar sp">
     <span class="filters" id="filters">
       <button data-f="todos" class="on">Todos</button>
       <button data-f="descargado">Descargados</button>
@@ -346,13 +364,12 @@
     <button class="small" id="btnquitar" style="display:none" onclick="quitarLista()" title="Quita esta lista de la zona de descargas (no borra archivos)">✕ Quitar lista</button>
     <select id="fano" onchange="saveUI('fano',this.value);render()" style="width:auto"><option value="">Todos los años</option></select>
   </div>
-  <div id="resume" class="card" style="display:none; border-color:var(--warn)">
+  <div id="resume" class="card resume">
     <b style="color:var(--warn)">Se quedaron <span id="resn"></span> temas a medias la última vez.</b>
     <button class="primary small" onclick="continuar()">▶ Continuar donde lo dejé</button>
     <button class="small" onclick="descartar()">Descartar</button>
   </div>
-  <div class="counts muted" id="counts"></div>
-  <div class="muted" id="destino" style="margin:4px 0 8px"></div>
+  <div class="sp"><div class="pbar" id="pbar"></div><div class="pleg" id="counts"></div></div>
   <table>
     <thead><tr><th style="width:28px"><input type="checkbox" id="selall" onchange="selAll(this.checked)"></th><th style="width:44px">Año</th><th>Artista</th><th>Título</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:95px">BPM · Tono</th><th style="width:90px">Valoración</th><th style="width:150px">Versiones</th></tr></thead>
     <tbody id="tb"></tbody>
@@ -516,16 +533,10 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) lati
 window.addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/adios", JSON.stringify({id: CLIENT_ID})); } catch(e){} });
 window.addEventListener("beforeunload", e => { if (S && S.busy && !SALIENDO) { e.preventDefault(); e.returnValue = ""; } });
 let SALIENDO = false;
-async function salir(){
-  if (S && S.busy && !confirm("Hay descargas o búsquedas en marcha. Si sales se paran (podrás continuarlas la próxima vez). ¿Salir?")) return;
-  SALIENDO = true;
-  try { await api("/api/salir", {}); } catch(e){}
-  document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#8b95a3;font:15px Segoe UI"><div style="font-size:28px;font-weight:700;color:#e6e9ee"><span style="color:#4fb3ff">Soul</span>DJ se ha cerrado</div><div>Ya puedes cerrar esta ventana.</div></div>';
-  setTimeout(() => window.close(), 400);
-}
 // --- información y donaciones
 let INFO = null;
 async function cargarInfo(){ if (!INFO) INFO = await api("/api/info"); return INFO; }
+cargarInfo().then(i => { $("foot_ver").textContent = "SoulDJ " + i.version; });
 function cerrarModal(id){ $(id).style.display = "none"; }
 async function abrirInfo(){
   const i = await cargarInfo();
@@ -678,7 +689,7 @@ function destinoTxt(){
   const c = S.config||{}; let p = c.carpeta_descargas||"";
   if (c.carpeta_por_lista && (S.listas||[]).length) p += "\\" + ((S.listas.length===1) ? S.listas[0].replace(/\.csv$/i,"") : "<nombre de cada lista>");
   if (c.subcarpetas_por_ano) p += "\\<año>";
-  return "Se guardará en: " + p;
+  return "→ " + p;
 }
 async function examinar(){ $("status").textContent="Elige la carpeta en la ventana que se ha abierto…"; const r = await api("/api/examinar",{}); $("carpeta").value = r.ruta; $("status").textContent = r.error? "No se pudo abrir el selector: escribe la ruta a mano" : "Carpeta: "+r.ruta; }
 async function reintentar(id){ await api("/api/reintentar",{id, artist:$("ra"+id).value, title:$("rt"+id).value, auto:true}); refresh(); }
@@ -860,8 +871,14 @@ function render(){
   const oc = S.tracks.filter(t=>t.oculto).length;
   $("btnocultos").style.display = oc? "" : "none"; $("btnocultos").textContent = `Mostrar ${oc} ocultos`;
   $("destino").textContent = destinoTxt();
-  $("resume").style.display = (S.interrumpidos && !S.busy) ? "" : "none"; $("resn").textContent = S.interrumpidos;
-  $("counts").innerHTML = `<span>Total: ${cnt.total}</span><span class="ok">Descargados: ${cnt.descargado}</span><span>Pendientes: ${cnt.pendiente}</span><span style="color:var(--err)">Sin original / error: ${cnt.problema}</span>`;
+  $("resume").style.display = (S.interrumpidos && !S.busy) ? "flex" : "none"; $("resn").textContent = S.interrumpidos;
+  const pc = n => cnt.total ? (100*n/cnt.total).toFixed(2)+"%" : "0";
+  const act = S.tracks.filter(t=>["buscando","descargando","en cola"].includes(t.status)).length;
+  $("pbar").innerHTML = `<div class="g" style="width:${pc(cnt.descargado)}"></div><div class="b" style="width:${pc(act)}"></div><div class="r" style="width:${pc(cnt.problema)}"></div>`;
+  $("pbar").title = cnt.total ? `${Math.round(100*cnt.descargado/cnt.total)}% descargado` : "";
+  $("counts").innerHTML = `<span><i style="background:var(--ok)"></i>Descargados: <b style="color:var(--ok)">${cnt.descargado}</b></span>`
+    + (act?`<span><i style="background:var(--acc)"></i>En marcha: ${act}</span>`:"")
+    + `<span><i style="background:#3a4350"></i>Pendientes: ${cnt.pendiente-act}</span><span><i style="background:var(--err)"></i>Sin original / error: <b style="color:var(--err)">${cnt.problema}</b></span><span style="margin-left:auto">Total: ${cnt.total}${cnt.total?` · ${Math.round(100*cnt.descargado/cnt.total)}%`:""}</span>`;
   // libre
   let l = "";
   for (const t of S.libre||[]){
@@ -880,5 +897,6 @@ async function refresh(){
 function poll(){ refresh().finally(()=>setTimeout(poll, S.busy?1500:4000)); }
 init();
 </script>
+<footer><span class="status" id="status">—</span><span id="foot_ver" class="muted"></span></footer>
 </body>
 </html>

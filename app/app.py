@@ -2007,8 +2007,7 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/abrir":
             path = {"descargas": CFG["carpeta_descargas"], "logs": LOG_DIR, "peticiones": REQ_DIR}.get(b.get("que"), LISTS_DIR)
             os.makedirs(path, exist_ok=True)
-            if os.name == "nt":
-                os.startfile(path)
+            open_folder_front(path)
             json_response(self, {"ok": True})
         else:
             self.send_error(404)
@@ -2072,6 +2071,48 @@ def open_app_window(url):
         except Exception:
             pass
     webbrowser.open(url)
+
+
+def open_folder_front(path):
+    """Abre la carpeta en el Explorador y trae su ventana al frente (SoulDJ corre en segundo plano y Windows
+    no deja que una ventana nueva le quite el foco a la aplicación activa)."""
+    if os.name != "nt":
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+        return
+    os.startfile(path)
+    def front():
+        try:
+            import ctypes
+            from ctypes import wintypes
+            u32 = ctypes.windll.user32
+            name = os.path.basename(os.path.normpath(path)).lower()
+            found = []
+            proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+            def cb(hwnd, _):
+                cls = ctypes.create_unicode_buffer(64)
+                u32.GetClassNameW(hwnd, cls, 64)
+                if cls.value in ("CabinetWClass", "ExploreWClass") and u32.IsWindowVisible(hwnd):
+                    n = u32.GetWindowTextLengthW(hwnd)
+                    buf = ctypes.create_unicode_buffer(n + 1)
+                    u32.GetWindowTextW(hwnd, buf, n + 1)
+                    if name in buf.value.lower():
+                        found.append(hwnd)
+                return True
+            for _ in range(20):
+                found.clear()
+                u32.EnumWindows(proto(cb), 0)
+                if found:
+                    hwnd = found[0]
+                    u32.ShowWindow(hwnd, 9)              # SW_RESTORE
+                    u32.keybd_event(0x12, 0, 0, 0)       # pulsar y soltar Alt permite cambiar el foco
+                    u32.keybd_event(0x12, 0, 2, 0)
+                    u32.SetForegroundWindow(hwnd)
+                    u32.BringWindowToTop(hwnd)
+                    return
+                time.sleep(0.15)
+        except Exception:
+            log_write("abrir carpeta", traceback.format_exc())
+    threading.Thread(target=front, daemon=True).start()
 
 
 # ----------------------------------------------------------------- arranque, ventana oculta y salida

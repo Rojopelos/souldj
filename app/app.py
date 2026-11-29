@@ -614,6 +614,11 @@ def load_list(name):
         if t.get("final") and t.get("analisis") in ("pendiente", "analizando"):
             t["analisis"] = "pendiente"
             ANALYSIS_Q.put(t["id"])
+        for r in t.get("results", []):
+            # versiones extra ya descargadas que aún no tienen BPM/tono (o se quedaron a medias)
+            if r.get("downloaded") and r["downloaded"] != t.get("final") and r.get("analisis") not in ("ok", "error"):
+                r["analisis"] = "pendiente"
+                ANALYSIS_Q.put((t["id"], r["idx"]))
     CFG["ultima_lista"] = name
     CFG["listas_abiertas"] = list(STATE["listas"])
     save_config()
@@ -894,6 +899,9 @@ def place_file(t, r, src):
         t["final_path"] = dst
         t["analisis"] = "pendiente"
         ANALYSIS_Q.put(t["id"])
+    else:
+        r["analisis"] = "pendiente"   # otra versión más del mismo tema: se analiza aparte
+        ANALYSIS_Q.put((t["id"], r["idx"]))
     t["status"] = "descargado"
     t["error"] = ""
 
@@ -1982,10 +1990,49 @@ def write_tags(path, bpm=None, key=None, rating=None, comment=None, year=None):
         f.save()
 
 
+def version_path(t, r):
+    """Ruta en disco de una versión descargada (aunque el estado guarde una ruta antigua)."""
+    p = r.get("path")
+    if p and os.path.isfile(p):
+        return p
+    cand = os.path.join(out_dir(t), r.get("downloaded") or "")
+    return cand if r.get("downloaded") and os.path.isfile(cand) else None
+
+
+def analizar_version(tid, idx):
+    """BPM y tono de una versión extra (no la principal del tema): se guardan en esa versión y en sus etiquetas."""
+    t = find_track(tid)
+    r = next((x for x in (t or {}).get("results", []) if x["idx"] == idx and x.get("downloaded")), None)
+    if not r or not CFG.get("analizar_bpm_tono", True) or not analysis_libs():
+        return
+    path = version_path(t, r)
+    if not path:
+        return
+    ANALYSIS["current"] = r["downloaded"]
+    r["analisis"] = "analizando"
+    try:
+        res = analyze_audio(path)
+        br = file_bitrate(path)
+        keytxt = res["camelot"] if CFG.get("formato_tono", "camelot") == "camelot" and res["camelot"] else res["key"]
+        comment = " · ".join(x for x in ["%s BPM" % int(round(res["bpm"])) if res["bpm"] else "",
+                                         "%s (%s)" % (res["camelot"], res["key"]), "%s kbps" % br if br else ""] if x)
+        write_tags(path, bpm=res["bpm"], key=keytxt, comment=comment, year=t.get("year") or None)
+        r.update({"bpm": res["bpm"], "key": res["key"], "camelot": res["camelot"], "kbps": br, "analisis": "ok"})
+    except Exception as e:
+        r["analisis"] = "error"
+        r["analisis_error"] = str(e)[:200]
+        log_write("analisis", traceback.format_exc())
+    save_state()
+
+
 def analysis_worker():
     while True:
-        tid = ANALYSIS_Q.get()
+        item = ANALYSIS_Q.get()
         try:
+            if isinstance(item, tuple):
+                analizar_version(*item)
+                continue
+            tid = item
             t = find_track(tid)
             if not t or not CFG.get("analizar_bpm_tono", True) or not analysis_libs():
                 continue
@@ -2626,8 +2673,20 @@ class Handler(BaseHTTPRequestHandler):
             if not t:
                 return json_response(self, {"error": "no existe"})
             stars = max(0, min(5, int(b.get("estrellas", 0))))
-            t["rating"] = stars
+            r = next((x for x in t.get("results", []) if b.get("idx") is not None and x["idx"] == int(b["idx"]) and x.get("downloaded")), None)
             err = None
+            if r and r["downloaded"] != t.get("final"):
+                # valoración de una versión extra: va en esa versión y en su archivo
+                r["rating"] = stars
+                path = version_path(t, r)
+                if path and analysis_libs():
+                    try:
+                        write_tags(path, rating=stars)
+                    except Exception as e:
+                        err = str(e)
+                save_state()
+                return json_response(self, {"ok": True, "error": err})
+            t["rating"] = stars
             path = track_path(t)
             if path and analysis_libs():
                 try:
@@ -2643,6 +2702,11 @@ class Handler(BaseHTTPRequestHandler):
                     t["analisis"] = "pendiente"
                     ANALYSIS_Q.put(t["id"])
                     n += 1
+                for r in t.get("results", []):
+                    if r.get("downloaded") and r["downloaded"] != t.get("final") and (b.get("todos") or r.get("analisis") != "ok"):
+                        r["analisis"] = "pendiente"
+                        ANALYSIS_Q.put((t["id"], r["idx"]))
+                        n += 1
             json_response(self, {"ok": True, "n": n, "libs": analysis_libs(), "error": ANALYSIS["error"]})
         elif p == "/api/importar_spotify":
             try:

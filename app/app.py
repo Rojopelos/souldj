@@ -282,6 +282,31 @@ SEARCH_RUN = {"tid": None, "proc": None}   # búsqueda automática en curso (la 
 PREEMPT = {"tid": None}
 
 
+class SinConexion(Exception):
+    """Soulseek no respondió al conectar: el tema vuelve a la cola y se reintenta tras la pausa."""
+
+
+# Si el servidor de Soulseek deja de responder (caído o limitando conexiones desde tu IP por demasiados inicios de
+# sesión), SoulDJ deja de intentarlo un rato en vez de insistir, y cada vez espera más: 2, 4, 8, 16 y 30 min.
+PAUSA = {"hasta": 0.0, "nivel": 0}
+LANZAR = {"ultimo": 0.0, "lock": threading.Lock()}
+SEPARACION_LOGIN = 4.0   # segundos mínimos entre dos conexiones nuevas a Soulseek
+
+
+def en_pausa():
+    return time.time() < PAUSA["hasta"]
+
+
+def pausa_texto():
+    return "Soulseek no responde: SoulDJ espera y reintenta a las %s" % time.strftime("%H:%M", time.localtime(PAUSA["hasta"]))
+
+
+def pausar_soulseek():
+    PAUSA["nivel"] = min(PAUSA["nivel"] + 1, 6)
+    PAUSA["hasta"] = time.time() + min(1800, 120 * 2 ** (PAUSA["nivel"] - 1))
+    log_write("pausa soulseek", pausa_texto() + " (nivel %d)" % PAUSA["nivel"])
+
+
 class Preempted(Exception):
     """Una búsqueda manual cortó esta búsqueda automática: se repite justo después."""
 LAST_LOG = {"p": "", "s": "", "c": "", "m": ""}
@@ -342,6 +367,16 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
         lock.acquire()
     key = PROC_KEY.get(rol, "p") if cuenta else "p"
     sin_conexion = False
+    if en_pausa() and label != "prueba cuenta":
+        if lock:
+            lock.release()
+        CONN.ok = False
+        return 1, ""
+    with LANZAR["lock"]:   # no abrir muchas sesiones seguidas: el servidor lo toma como abuso
+        falta = LANZAR["ultimo"] + SEPARACION_LOGIN - time.time()
+        if falta > 0:
+            time.sleep(falta)
+        LANZAR["ultimo"] = time.time()
     # la salida va a un archivo que se va leyendo: si Soulseek no responde al conectar, una búsqueda se corta en
     # segundos en vez de quedarse reintentando hasta el tiempo máximo
     salida = os.path.join(TMP_DIR, "out_%s_%s.txt" % (key, uuid.uuid4().hex[:6]))
@@ -359,7 +394,7 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
                     if time.time() - inicio > timeout:
                         p.kill()
                         break
-                    if rol in ("busqueda", "manual"):
+                    if True:
                         try:
                             with open(salida, "rb") as fr:
                                 fallos = fr.read().count(b"Failed to ensure Soulseek connection")
@@ -388,6 +423,10 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
             pass
     LAST_CONN[key] = not sin_conexion
     CONN.ok = not sin_conexion
+    if sin_conexion:
+        pausar_soulseek()
+    elif re.search(r"logged in|search|downloading|succeeded|\[\{", decode(out or b"")[:20000], re.I):
+        PAUSA["nivel"] = 0
     text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", decode(out or b""))
     shown = [c if c != (cuenta[1] if cuenta else None) else "********" for c in cmd]
     LAST_LOG[key] = log_write(label, "CMD: " + " ".join('"%s"' % c if " " in c else c for c in shown) + "\nRC: %s\n\n" % p.returncode + text)
@@ -798,9 +837,9 @@ def do_search(t):
         t["status"], t["error"] = "pendiente", ""
         raise Preempted()
     if not getattr(CONN, "ok", True):
-        t["status"], t["error"] = "error", SIN_CONEXION
+        t["status"], t["error"] = "pendiente", pausa_texto() + "."
         t["log"] = os.path.basename(LAST_LOG["s" if aux_enabled("busqueda") else "p"])
-        return
+        raise SinConexion()
     if re.search(r"invalidpass|invalid password|invalidusername", out, re.I):
         t["status"] = "error"
         t["error"] = "No pudo entrar en Soulseek: " + out.strip().splitlines()[-1][:200]
@@ -855,7 +894,8 @@ def do_search_manual(t, texto):
     if not getattr(CONN, "ok", True):
         if t["status"] == "buscando":
             t["status"] = prev
-        t["manual_res"] = {"n": t.get("manual_res", {}).get("n", 0) + 1, "nuevos": 0, "repetidos": 0, "error": SIN_CONEXION}
+        t["manual_res"] = {"n": t.get("manual_res", {}).get("n", 0) + 1, "nuevos": 0, "repetidos": 0,
+                           "error": SIN_CONEXION + " " + pausa_texto() + "."}
         return
     raw = parse_results(out)
     known = {(r.get("user"), r.get("filename")) for r in t["results"]}
@@ -1110,6 +1150,22 @@ def run_batch(batch=None, extra=None, rol="descarga"):
     for t, r, _ in batch:
         t.pop("prog", None)
         r.pop("state", None)
+    if not getattr(CONN, "ok", True):
+        # Soulseek no respondió: nada ha fallado de verdad; los temas vuelven a la cola y se reintentan tras la pausa
+        vuelta = []
+        for t, r, auto in batch:
+            if auto == "espera":
+                t["status"] = "esperando cola"
+                t.setdefault("espera", {})["proximo"] = PAUSA["hasta"] + 5
+                if t not in WAITING:
+                    WAITING.append(t)
+            else:
+                t["status"], t["error"] = "en cola", pausa_texto() + "."
+                vuelta.append((t, r, auto))
+        PENDING[0:0] = vuelta
+        shutil.rmtree(tmp, ignore_errors=True)
+        save_state()
+        return
     files = []
     for root, _, fs in os.walk(tmp):
         for f in fs:
@@ -1355,7 +1411,7 @@ def process(t, auto_download):
             t["tried"] = []
             t["intentos"] = 0
             queue_best(t)
-    except Preempted:
+    except (Preempted, SinConexion):
         raise
     except Exception as e:
         t["status"] = "error"
@@ -1455,6 +1511,11 @@ PRIORITY = []   # búsquedas manuales: pasan delante de la cola normal
 def worker():
     while True:
         prio = False
+        if en_pausa() and not STATE["stop"]:
+            STATE["cur_busq"] = ""
+            time.sleep(1)
+            update_busy()
+            continue
         if PRIORITY:
             job, prio = PRIORITY.pop(0), True
         else:
@@ -1477,7 +1538,7 @@ def worker():
                             if t.get("free"):
                                 try:
                                     do_search(t)
-                                except Preempted:
+                                except (Preempted, SinConexion):
                                     raise
                                 except Exception as e:
                                     t["status"], t["error"] = "error", str(e)[:300]
@@ -1485,6 +1546,8 @@ def worker():
                                 process(t, auto)
                         except Preempted:
                             PRIORITY.append(job)   # se repite en cuanto acabe la búsqueda manual
+                        except SinConexion:
+                            PRIORITY.insert(0, job)   # Soulseek no responde: se repite al acabar la pausa
                 elif kind == "manual":
                     _, tid, texto = job
                     t = find_track(tid)
@@ -1544,12 +1607,14 @@ def kind_manual(job):
 
 
 def estado_actual():
+    if en_pausa():
+        return "⏸ " + pausa_texto()
     partes = [x for x in (STATE.get("cur_desc"), STATE.get("cur_busq"), STATE.get("cur_manual")) if x]
     return " · ".join(partes) or STATE.get("current", "")
 
 
 def update_busy():
-    activo = MANUAL_RUN["n"] > 0 or SEARCHING["v"] or bool(PENDING) or BATCH["running"] or bool(PRIORITY) or not JOBS.empty()
+    activo = (en_pausa() and (bool(PRIORITY) or not JOBS.empty() or bool(PENDING))) or MANUAL_RUN["n"] > 0 or SEARCHING["v"] or bool(PENDING) or BATCH["running"] or bool(PRIORITY) or not JOBS.empty()
     if activo:
         STATE["busy"] = True
     elif STATE["busy"]:
@@ -1564,7 +1629,7 @@ def waiter():
         try:
             due = [t for t in WAITING if t.get("espera", {}).get("proximo", 0) <= time.time()
                    and t["status"] == "esperando cola"][:CFG.get("descargas_simultaneas", 3)] if SESSION["cola"] else []
-            if due and not STATE["stop"]:
+            if due and not STATE["stop"] and not en_pausa():
                 batch = []
                 for t in due:
                     WAITING.remove(t)
@@ -1587,6 +1652,9 @@ def downloader():
             if STATE["stop"]:
                 PENDING.clear()
                 time.sleep(0.3)
+                continue
+            if en_pausa():
+                time.sleep(1)
                 continue
             if PENDING and (SESSION["dual"] or not SEARCHING["v"] or len(PENDING) >= CFG.get("descargas_simultaneas", 3)
                             or any(a is not True for _, _, a in PENDING)):

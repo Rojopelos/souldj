@@ -23,6 +23,7 @@
     "El archivo está en uso por otro programa; vuelve a pulsar ▶ en unos segundos": "The file is in use by another program; press ▶ again in a few seconds",
     "No se pudo conectar con el servidor de Soulseek (no responde ahora mismo). Vuelve a intentarlo en un rato.": "Couldn't connect to the Soulseek server (it isn't responding right now). Try again in a while.",
     "El servidor central de Soulseek no contestó al conectar (a veces está saturado o limita las conexiones). No es problema de tu cuenta ni del tema: pulsa ↻ en un rato.": "The central Soulseek server didn't answer when connecting (sometimes it's overloaded or limits connections). It's not your account or the track: press ↻ in a while.",
+    "El servidor de Soulseek no contesta. SoulDJ deja de intentarlo un rato (2, 4, 8… hasta 30 min) para no empeorar un posible bloqueo por demasiadas conexiones, y luego sigue solo con los temas pendientes. No hay que hacer nada.": "The Soulseek server isn't answering. SoulDJ stops trying for a while (2, 4, 8… up to 30 min) so a possible block for too many connections doesn't get worse, then carries on with the pending tracks on its own. Nothing to do.",
     "ver log": "view log", "Ver log": "View log", "Buscar a mano": "Search manually", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
     "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
     "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",
@@ -216,6 +217,9 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^⏸ Soulseek no responde: SoulDJ espera y reintenta a las (\d\d:\d\d)(.*)$/, "⏸ Soulseek isn't responding: SoulDJ waits and retries at $1$2"],
+    [/^Soulseek no responde: SoulDJ espera y reintenta a las (\d\d:\d\d)\.$/, "Soulseek isn't responding: SoulDJ waits and retries at $1."],
+    [/^✖ No se pudo conectar con el servidor de Soulseek \(no responde ahora mismo\)\. Vuelve a intentarlo en un rato\. Soulseek no responde: SoulDJ espera y reintenta a las (\d\d:\d\d)\.$/, "✖ Couldn't connect to the Soulseek server (it isn't responding right now). SoulDJ retries at $1."],
     [/^✖ No se pudo conectar con el servidor de Soulseek \(no responde ahora mismo\)\. Vuelve a intentarlo en un rato\.$/, "✖ Couldn't connect to the Soulseek server (it isn't responding right now). Try again in a while."],
     [/^✔ Renombrado a (.+)$/, "✔ Renamed to $1"],
     [/^No se pudo renombrar \(¿se está reproduciendo o lo tiene abierto otro programa\?\): (.*)$/, "Couldn't rename (is it playing or open in another program?): $1"],

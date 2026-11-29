@@ -44,7 +44,7 @@ Guía detallada, actualización y ejecución desde el código: **[docs/INSTALACI
 | ![Versiones agrupadas de cada tema](docs/img/versiones.png) | ![Generar listas de éxitos con IA](docs/img/ia.png) |
 | **Versiones agrupadas**: solo las distintas, con fuentes, calidad y descarga en un clic | **IA**: estilo, años y ejemplos; Claude Code investiga y crea la lista |
 | ![Importar playlists con un marcador](docs/img/playlist.png) | ![Búsqueda manual](docs/img/manual.png) |
-| **Playlists** de 9 servicios con un marcador, sin API | **Búsqueda manual** de temas sueltos |
+| **Playlists** de 10 servicios con un marcador, sin API | **Búsqueda manual** de temas sueltos |
 | ![Información de la aplicación](docs/img/info.png) | ![Donaciones](docs/img/donar.png) |
 | **Información**: versión, autoría y contacto | **Apoya el proyecto** con un café |
 
@@ -53,7 +53,7 @@ Guía detallada, actualización y ejecución desde el código: **[docs/INSTALACI
 | Pantalla | Qué hace |
 | --- | --- |
 | **Origen → 🤖 IA** | Indicas estilo, años, temas por año y ejemplos, y Claude investiga los éxitos y crea la lista. |
-| **Origen → 🎧 Playlist** | Un marcador del navegador lee la playlist abierta en **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport o Billboard**, sin API ni cuenta premium. |
+| **Origen → 🎧 Playlist** | Un marcador del navegador lee la playlist abierta en **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport, Billboard o 1001Tracklists**, sin API ni cuenta premium. |
 | **Origen → 🔎 Búsqueda manual** | Buscas un tema suelto y eliges la versión. |
 | **Origen → 📋 Pegar lista / CSV / PDF** | Pegas texto `Artista - Título`, cargas un CSV (Exportify, TuneMyMusic, Soundiiz…) o **recuperas playlists desde un PDF** (guías de Traktor/Rekordbox), cada una en su carpeta. |
 | **Área de descargas** | Varias listas a la vez, descargas en paralelo con barra de progreso, versiones agrupadas, reintentos (en último caso, esperando la cola de un usuario), reproductor integrado (también para cualquier carpeta o archivo), BPM, tono y estrellas. |

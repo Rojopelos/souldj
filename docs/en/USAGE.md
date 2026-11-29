@@ -54,8 +54,8 @@ and 🗑 to delete them. If you close the window while generating, the log resum
 ### 🎧 Playlist (browser bookmarklet)
 
 1. Drag the **📥 SoulDJ** button to Chrome's bookmarks bar. If you don't see the bar, press `Ctrl+Shift+B`.
-2. Open a playlist or album on **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport
-   or Billboard** (including Billboard's year-end charts, which keep each track's year) and wait for it to load.
+2. Open a playlist or album on **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport,
+   Billboard or 1001Tracklists** (set tracklists and an artist's track lists) (including Billboard's year-end charts, which keep each track's year) and wait for it to load.
 3. Click the bookmark. It scrolls the page, counts the tracks and opens SoulDJ with the list already filled in
    **Paste list**, named after the playlist. Review it and click **Create list**.
 

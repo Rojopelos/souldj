@@ -54,7 +54,7 @@ no se completaron y 🗑 para borrarlas. Si cierras la ventana mientras se gener
 
 1. Arrastra el botón **📥 SoulDJ** a la barra de marcadores de Chrome. Si no ves la barra, pulsa `Ctrl+Mayús+B`.
 2. Abre una playlist o un álbum en la web de **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music,
-   SoundCloud, Tidal, Beatport o Billboard** (también las listas de fin de año de Billboard, que guardan el año de cada tema) y espera a que cargue.
+   SoundCloud, Tidal, Beatport, Billboard o 1001Tracklists** (tracklists de sesiones y listas de temas de un artista) (también las listas de fin de año de Billboard, que guardan el año de cada tema) y espera a que cargue.
 3. Pulsa el marcador. Baja solo por la página, cuenta los temas y abre SoulDJ con la lista ya rellenada en
    **Pegar lista**, con el nombre de la playlist. Revisa y pulsa **Crear lista**.
 

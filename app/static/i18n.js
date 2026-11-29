@@ -119,7 +119,7 @@
     "Sin API ni Premium:": "No API or Premium needed:",
     "se lee directamente la página de la playlist con un botón para tu barra de marcadores. El mismo botón funciona en":
       "the playlist page is read directly with a button for your bookmarks bar. The same button works on",
-    "Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport y Billboard": "Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport and Billboard",
+    "Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport, Billboard y 1001Tracklists": "Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport, Billboard and 1001Tracklists",
     "Arrastra este botón a la barra de marcadores de Chrome (si no la ves:": "Drag this button to Chrome's bookmarks bar (if you don't see it:",
     "Ctrl+Mayús+B": "Ctrl+Shift+B", "Arrástralo a la barra de marcadores": "Drag it to the bookmarks bar",
     "Abre la playlist o el álbum en la web del servicio (open.spotify.com, music.amazon.es, deezer.com, music.youtube.com, music.apple.com, soundcloud.com, tidal.com, beatport.com o billboard.com) y espera a que cargue.":
@@ -135,7 +135,7 @@
       "SoulDJ has to be running while you use it. Alternative: export to CSV on tunemymusic.com and load it in 📋 Paste list / CSV.",
     "Nombre (opcional)": "Name (optional)", "https://open.spotify.com/playlist/... (o un álbum)": "https://open.spotify.com/playlist/... (or an album)",
     "Clave configurada ✔": "Key configured ✔", "Sin configurar": "Not configured", "Leyendo la lista de Spotify…": "Reading the Spotify list…",
-    "El marcador funciona en Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport y Billboard.": "The bookmarklet works on Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport and Billboard.",
+    "El marcador funciona en Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport, Billboard y 1001Tracklists.": "The bookmarklet works on Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport, Billboard and 1001Tracklists.",
     "Falta configurar la clave de Spotify (botón ⚙ Spotify).": "The Spotify key isn't set up (⚙ Key button).",
     "No reconozco el enlace. Usa un enlace de playlist o álbum de open.spotify.com": "Unrecognized link. Use a playlist or album link from open.spotify.com",
     "La lista está vacía o es privada.": "The list is empty or private.",

@@ -44,7 +44,7 @@ Detailed guide, updating and running from source: **[docs/en/INSTALLATION.md](do
 | ![Grouped versions of each track](docs/img/en/versiones.png) | ![Build hit lists with AI](docs/img/en/ia.png) |
 | **Grouped versions**: only the distinct ones, with sources, quality and one-click download | **AI**: style, years and examples; Claude Code researches and builds the list |
 | ![Import playlists with a bookmarklet](docs/img/en/playlist.png) | ![Manual search](docs/img/en/manual.png) |
-| **Playlists** from 9 services with a bookmarklet, no API | **Manual search** for single tracks |
+| **Playlists** from 10 services with a bookmarklet, no API | **Manual search** for single tracks |
 | ![App information](docs/img/en/info.png) | ![Donations](docs/img/en/donar.png) |
 | **Information**: version, author and contact | **Support the project** with a coffee |
 
@@ -54,7 +54,7 @@ Detailed guide, updating and running from source: **[docs/en/INSTALLATION.md](do
 | Screen | What it does |
 | --- | --- |
 | **Track sources → 🤖 AI** | You give a style, years, tracks per year and examples; Claude researches the hits and builds the list. |
-| **Track sources → 🎧 Playlist** | A browser bookmarklet reads the playlist open in **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport or Billboard**, with no API or premium account. |
+| **Track sources → 🎧 Playlist** | A browser bookmarklet reads the playlist open in **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport, Billboard or 1001Tracklists**, with no API or premium account. |
 | **Track sources → 🔎 Manual search** | Look up a single track and pick the version. |
 | **Track sources → 📋 Paste list / CSV / PDF** | Paste `Artist - Title` text, load a CSV (Exportify, TuneMyMusic, Soundiiz…) or **recover playlists from a PDF** (Traktor/Rekordbox guides), each into its own folder. |
 | **Downloads** | Several lists at once, parallel downloads with a progress bar, grouped versions, retries (waiting in a user's queue as a last resort), built-in player (also for any folder or file), BPM, key and stars. |

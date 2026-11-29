@@ -86,6 +86,18 @@
   .err { color:var(--err); font-size:12px; }
   .err.tip, .muted.tip { cursor:help; }
   .warn-txt { color:#f5c542; margin-top:4px; }
+  #log_txt div { min-height:1.2em; }
+  #log_txt .lg-sec { color:#e6e9ee; font-weight:700; margin:10px 0 4px; border-bottom:1px solid #223; padding-bottom:2px; }
+  #log_txt .lg-sec:first-child { margin-top:0; }
+  #log_txt .lg-cmd { color:#c9d1d9; }
+  #log_txt .lg-flag { color:#c792ea; } #log_txt .lg-q { color:#ffcb6b; }
+  #log_txt .lg-pill { display:inline-block; padding:0 8px; border-radius:10px; font-weight:700; }
+  #log_txt .lg-pill.ok { background:#1f4d2b; color:#7ee787; } #log_txt .lg-pill.err { background:#5a1d1d; color:#ff7b72; }
+  #log_txt .lg-res { padding:6px 8px; margin:4px 0; border-left:3px solid #4fb3ff; background:#111821; border-radius:4px; }
+  #log_txt .lg-user { color:#4fb3ff; font-weight:700; } #log_txt .lg-file { color:#fff; }
+  #log_txt .lg-badge { display:inline-block; background:#1d2633; color:#ffcb6b; border-radius:4px; padding:0 6px; margin-top:3px; font-size:11px; }
+  #log_txt .lg-ok { color:#7ee787; } #log_txt .lg-err { color:#ff7b72; } #log_txt .lg-warn { color:#f5c542; }
+  #log_txt .lg-dim { color:#6e7681; } #log_txt .lg-key { color:#79c0ff; } #log_txt .lg-str { color:#a5d6a7; } #log_txt .lg-num { color:#f78c6c; }
   .loglink { color:var(--acc, #4fc3f7); text-decoration:underline; }
   .ok { color:var(--ok); }
   table { width:100%; border-collapse:collapse; }
@@ -743,8 +755,57 @@ function errorHTML(t){
 async function verLog(ev, nombre){
   ev.preventDefault(); ev.stopPropagation();
   $("log_nombre").textContent = nombre; $("log_txt").textContent = "Cargando…"; $("log_modal").style.display = "flex";
-  try { const r = await fetch("/log/" + encodeURIComponent(nombre)); $("log_txt").textContent = await r.text(); }
+  try { const r = await fetch("/log/" + encodeURIComponent(nombre)); const tx = await r.text(); $("log_txt").innerHTML = r.ok ? colorLog(tx) : esc(tx); }
   catch(e){ $("log_txt").textContent = "No se pudo leer el log."; }
+}
+// log de Sockseek con colores: orden, código de salida, resultados en lista y líneas de error/éxito resaltadas
+function colorLog(tx){
+  const fmtMB = b => b ? (b/1048576).toFixed(1) + " MB" : "";
+  const json = s => { try { return JSON.parse(s); } catch(e){ return null; } };
+  const linea = l => {
+    // etiqueta inicial ([cli], [soulseek], [004]…) en gris, [warn] en amarillo
+    const m = esc(l).match(/^(\s*(?:\[[^\]]{1,12}\]\s*)*)([\s\S]*)$/);
+    const pre = m[1].replace(/\[(warn|warning)\]/gi, '<span class=lg-warn>[$1]</span>'), e = m[2];
+    let cls = "";
+    if (/\b(error|errors|failed|fail|exception|denied|rejected|cancell?ed|not found|could not|couldn't|invalid)\b/i.test(l) && !/\b0 failed\b/i.test(l)) cls = "lg-err";
+    else if (/\b(queued?|stale|timed out|timeout|waiting|retry|retrying|attempt)\b/i.test(l)) cls = "lg-warn";
+    else if (/\b(succeeded|success|completed|downloaded|done|logged in|succeeded)\b/i.test(l)) cls = "lg-ok";
+    return `<span class="lg-dim">${pre}</span>` + (cls ? `<span class="${cls}">${e}</span>` : e);
+  };
+  const out = []; const ls = tx.split(/\r?\n/); let busqueda = false;
+  for (let i = 0; i < ls.length; i++){
+    const l = ls[i];
+    if (l.startsWith("CMD: ")){
+      const c = esc(l.slice(5)).replace(/(&quot;|")([^"]*?)\1/, '<span class=lg-q>$1$2$1</span>').replace(/(^|\s)(--?[a-z][\w-]*)/gi, '$1<span class=lg-flag>$2</span>');
+      busqueda = /\s-s\s/.test(l);
+      out.push(`<div class="lg-sec">Orden</div><div class="lg-cmd">${c}</div>`); continue;
+    }
+    const rc = l.match(/^RC: (-?\d+|None)/);
+    if (rc){ out.push(`<div class="lg-sec">Código de salida <span class="lg-pill ${rc[1]==="0"?"ok":"err"}">${rc[1]}</span>${rc[1]==="1"?` <span class="lg-dim">${busqueda?"(terminó sin conseguirlo: casi siempre, nada encontrado)":"(alguna descarga falló: mira las líneas en rojo)"}</span>`:""}</div>`); continue; }
+    const t = l.trim();
+    if (t.startsWith("[") && t.endsWith("]")){
+      const arr = json(t);
+      if (Array.isArray(arr)){
+        out.push(`<div class="lg-sec">${arr.length} resultado${arr.length===1?"":"s"}</div>`);
+        if (!arr.length) out.push('<div class="lg-dim">Soulseek no devolvió ningún archivo.</div>');
+        arr.forEach((r, n) => {
+          const u = r.User || {}, f = r.File || {}, fn = String(f.Filename || "");
+          const k = fn.lastIndexOf("\\") >= 0 ? fn.lastIndexOf("\\") : fn.lastIndexOf("/");
+          const cal = f.Bitrate ? f.Bitrate + " kbps" : (f.BitDepth ? `${f.BitDepth} bit / ${(f.SampleRate||0)/1000} kHz` : "");
+          const dur = f.Length ? `${Math.floor(f.Length/60)}:${String(f.Length%60).padStart(2,"0")}` : "";
+          out.push(`<div class="lg-res"><span class="lg-dim">${n+1}.</span> <span class="lg-user">${esc(u.Username||"?")}</span> <span class="${u.HasFreeUploadSlot?"lg-ok":"lg-warn"}">${u.HasFreeUploadSlot?"● libre":"● cola"}</span>${u.UploadSpeed!=null?` <span class="lg-dim">${(u.UploadSpeed).toFixed(2)} MB/s</span>`:""}<br><span class="lg-dim">${esc(fn.slice(0, k+1))}</span><b class="lg-file">${esc(fn.slice(k+1))}</b><br>${cal?`<span class="lg-badge">${esc(cal)}</span> `:""}${dur?`<span class="lg-badge">${dur}</span> `:""}${f.Size?`<span class="lg-badge">${fmtMB(f.Size)}</span>`:""}</div>`);
+        });
+        continue;
+      }
+    }
+    if ((t.startsWith("{") && t.includes(":")) || /^\[\s*[{"\]]/.test(t)){
+      // JSON suelto: claves en azul, textos en verde, números en naranja
+      out.push('<div>' + esc(l).replace(/(&quot;|")((?:[^"\\]|\\.)*?)\1(\s*:)?/g, (m, q, s, c) => c ? `<span class="lg-key">"${s}"</span>:` : `<span class="lg-str">"${s}"</span>`).replace(/(:\s*)(-?\d+(\.\d+)?)/g, '$1<span class="lg-num">$2</span>') + '</div>');
+      continue;
+    }
+    out.push(`<div>${linea(l) || "&nbsp;"}</div>`);
+  }
+  return out.join("");
 }
 // ---- cuenta Soulseek
 async function abrirCuenta(forzar){
@@ -754,7 +815,7 @@ async function abrirCuenta(forzar){
   $("lg_cancel").style.display = c.configurada ? "" : "none";
   const k = (S && S.cuentas) || {};
   $("lg_aux").innerHTML = c.configurada ? (k.busca || k.cola
-    ? `Para buscar y esperar colas sin frenar las descargas, SoulDJ usa además dos cuentas con tu misma contraseña: <b>${esc(k.busca||"—")}</b> (búsquedas) y <b>${esc(k.cola||"—")}</b> (espera en colas llenas). Soulseek las crea solas la primera vez.`
+    ? `Para que nada se pise, SoulDJ usa además tres cuentas con tu misma contraseña: <b>${esc(k.busca||"—")}</b> (búsquedas), <b>${esc(k.manual||"—")}</b> (búsquedas manuales) y <b>${esc(k.cola||"—")}</b> (espera en colas llenas). Soulseek las crea solas la primera vez.`
     : "") + (k.aviso ? `<div class="warn-txt">⚠ ${esc(k.aviso)}</div>` : "") : "";
   $("login").style.display = "flex"; $("lg_user").focus();
 }

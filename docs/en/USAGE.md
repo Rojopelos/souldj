@@ -158,13 +158,14 @@ under that name; try a manual search).
 
 ### Searching while downloading: the helper accounts
 
-Soulseek doesn't allow two sessions with the same account, so besides yours SoulDJ uses two accounts with your same
+Soulseek doesn't allow two sessions with the same account, so besides yours SoulDJ uses three accounts with your same
 password, which Soulseek creates automatically the first time:
 
 | Account | Used for |
 | --- | --- |
 | `youruser` | Downloads |
 | `youruser_busca` | Searches: as soon as a track is found it starts downloading and the next search begins |
+| `youruser_manual` | Your manual searches (🔎): they start straight away, without cutting anything |
 | `youruser_cola` | Waiting for a turn with users whose queue is full, without slowing the rest |
 
 You'll see them in the account window (👤). If one can't log in (for example because someone else owns that name),

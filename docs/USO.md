@@ -159,13 +159,14 @@ conseguirlo: normalmente nadie comparte esa canción con ese nombre; prueba la b
 
 ### Buscar mientras se descarga: las cuentas auxiliares
 
-Soulseek no deja abrir dos sesiones con la misma cuenta, así que SoulDJ usa, además de la tuya, dos cuentas con tu
+Soulseek no deja abrir dos sesiones con la misma cuenta, así que SoulDJ usa, además de la tuya, tres cuentas con tu
 misma contraseña que Soulseek crea solas la primera vez:
 
 | Cuenta | Para qué |
 | --- | --- |
 | `tuusuario` | Descargas |
 | `tuusuario_busca` | Búsquedas: en cuanto encuentra un tema lo pone a bajar y sigue con el siguiente |
+| `tuusuario_manual` | Tus búsquedas manuales (🔎): empiezan al momento, sin cortar nada |
 | `tuusuario_cola` | Esperar turno en usuarios con la cola llena, sin frenar el resto |
 
 Las verás en la ventana de la cuenta (👤). Si alguna no puede entrar (por ejemplo, porque ese nombre ya lo tiene otra

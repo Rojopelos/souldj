@@ -35,7 +35,7 @@
 All Soulseek communication goes through `run_sockseek(args, rol)`, which adds `--listen-port <puerto_soulseek>` and
 `--no-progress`, runs without a window (`CREATE_NO_WINDOW`) and saves the full output to `app/logs/` (errors link
 their log: `GET /log/<file>`). Each role uses a different account, since Soulseek doesn't allow two sessions with the
-same one: `descarga` → your account (base port); `busqueda` → `<user>_busca` (+1); `cola` → `<user>_cola` (+2), with
+same one: `descarga` → your account (base port); `busqueda` → `<user>_busca` (+1); `cola` → `<user>_cola` (+2); `manual` → `<user>_manual` (+3, manual searches in their own thread), with
 your same password via `--user/--pass` (masked in the log). If a helper account can't log in, that role falls back
 to your account, serialized with `SESSION_LOCK`.
 
@@ -207,7 +207,7 @@ open list (`listas_abiertas`) and marks as *interrupted* whatever was queued, do
 | `sockseek` | `<folder>/sockseek(.exe)` | Executable path |
 | `carpeta_descargas` | `~/Music/SoulDJ` (packaged) | Download folder |
 | `carpeta_por_lista`, `subcarpetas_por_ano` | `false` | Folder layout |
-| `puerto_soulseek` | 50001 | Sockseek listen port |
+| `puerto_soulseek` | 50001 | Sockseek listen port (downloads); searches +1, queue waiting +2, manual searches +3 |
 | `puerto_web` | 8765 | UI port |
 | `bitrate_minimo` | 320 | Minimum kbps (lossless formats always qualify) |
 | `formatos`, `formato_preferido` | mp3/flac/wav/aiff, mp3 | Accepted and preferred formats |

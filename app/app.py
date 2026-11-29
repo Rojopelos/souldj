@@ -277,17 +277,18 @@ def log_write(name, text):
     return path
 
 
-CURRENT_PROC = {"p": None, "s": None, "c": None}
+CURRENT_PROC = {"p": None, "s": None, "c": None, "m": None}
 SEARCH_RUN = {"tid": None, "proc": None}   # búsqueda automática en curso (la manual puede cortarla)
 PREEMPT = {"tid": None}
 
 
 class Preempted(Exception):
     """Una búsqueda manual cortó esta búsqueda automática: se repite justo después."""
-LAST_LOG = {"p": "", "s": "", "c": ""}   # último log de cada sesión, para enlazarlo desde los errores
+LAST_LOG = {"p": "", "s": "", "c": "", "m": ""}   # último log de cada sesión, para enlazarlo desde los errores
 
 
-SESSION = {"dual": True, "cola": True, "aviso": ""}   # dual: una cuenta busca mientras la otra descarga
+SESSION = {"dual": True, "cola": True, "manual": True, "aviso": ""}
+MANUAL_LOCK = threading.Lock()           # las búsquedas manuales van de una en una por su propia cuenta   # dual: una cuenta busca mientras la otra descarga
 SESSION_LOCK = threading.Lock()          # sin segunda cuenta, búsquedas y descargas se turnan
 
 
@@ -306,9 +307,9 @@ def conf_credentials():
     return user, pw
 
 
-ACCOUNT_SUFFIX = {"busqueda": "_busca", "cola": "_cola"}
-PORT_OFFSET = {"busqueda": 1, "cola": 2}
-PROC_KEY = {"busqueda": "s", "cola": "c", "descarga": "p"}
+ACCOUNT_SUFFIX = {"busqueda": "_busca", "cola": "_cola", "manual": "_manual"}
+PORT_OFFSET = {"busqueda": 1, "cola": 2, "manual": 3}
+PROC_KEY = {"busqueda": "s", "cola": "c", "manual": "m", "descarga": "p"}
 
 
 def search_account(rol="busqueda"):
@@ -321,7 +322,7 @@ def search_account(rol="busqueda"):
 
 
 def aux_enabled(rol):
-    return (rol == "busqueda" and SESSION["dual"]) or (rol == "cola" and SESSION["cola"])
+    return (rol == "busqueda" and SESSION["dual"]) or (rol == "cola" and SESSION["cola"]) or (rol == "manual" and SESSION["manual"])
 
 
 def run_sockseek(args, label, timeout=600, rol="descarga"):
@@ -363,6 +364,10 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
         if rol == "busqueda":
             SESSION["dual"] = False
             SESSION["aviso"] = "La cuenta de búsqueda %s no pudo entrar; se busca con tu cuenta, por turnos." % cuenta[0]
+        elif rol == "manual":
+            SESSION["manual"] = False
+            SESSION["aviso"] = "La cuenta de búsquedas manuales %s no pudo entrar; se usa la de búsquedas." % cuenta[0]
+            return run_sockseek(args, label, timeout, "busqueda")
         else:
             SESSION["cola"] = False
             SESSION["aviso"] = "La cuenta de espera %s no pudo entrar; las colas se esperan con tu cuenta." % cuenta[0]
@@ -748,10 +753,10 @@ def do_search_manual(t, texto):
     prev = t["status"]
     t["status"] = "buscando"
     t["manual_q"] = texto
-    STATE["cur_busq"] = "Buscando a mano: %s" % texto
+    STATE["cur_manual"] = "Buscando a mano: %s" % texto
     args = [texto, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
             "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
-    rc, out = run_sockseek(args, "busqueda manual %s" % texto, timeout=180, rol="busqueda")
+    rc, out = run_sockseek(args, "busqueda manual %s" % texto, timeout=180, rol="manual" if SESSION["manual"] else "busqueda")
     raw = parse_results(out)
     known = {(r.get("user"), r.get("filename")) for r in t["results"]}
     base_idx = max([r["idx"] for r in t["results"]] + [-1]) + 1
@@ -1315,10 +1320,13 @@ def worker():
             SEARCHING["v"] = bool(PRIORITY) or not JOBS.empty()
             if not SEARCHING["v"]:
                 STATE["cur_busq"] = ""
+            if kind_manual(job):
+                STATE["cur_manual"] = ""
             update_busy()
 
 
 SEARCHING = {"v": False}
+MANUAL_RUN = {"n": 0}
 BATCH = {"running": False}
 
 
@@ -1327,21 +1335,26 @@ def cuentas_info():
     if not user:
         return {}
     return {"busca": user[:24] + "_busca" if SESSION["dual"] else "", "cola": user[:24] + "_cola" if SESSION["cola"] else "",
+            "manual": user[:24] + "_manual" if SESSION["manual"] else "",
             "aviso": SESSION["aviso"], "esperando": len(WAITING) + (1 if CURRENT_PROC.get("c") else 0)}
 
 
+def kind_manual(job):
+    return bool(job) and job[0] == "manual"
+
+
 def estado_actual():
-    partes = [x for x in (STATE.get("cur_desc"), STATE.get("cur_busq")) if x]
+    partes = [x for x in (STATE.get("cur_desc"), STATE.get("cur_busq"), STATE.get("cur_manual")) if x]
     return " · ".join(partes) or STATE.get("current", "")
 
 
 def update_busy():
-    activo = SEARCHING["v"] or bool(PENDING) or BATCH["running"] or bool(PRIORITY) or not JOBS.empty()
+    activo = MANUAL_RUN["n"] > 0 or SEARCHING["v"] or bool(PENDING) or BATCH["running"] or bool(PRIORITY) or not JOBS.empty()
     if activo:
         STATE["busy"] = True
     elif STATE["busy"]:
         STATE["busy"] = False
-        STATE["current"] = STATE["cur_busq"] = STATE["cur_desc"] = ""
+        STATE["current"] = STATE["cur_busq"] = STATE["cur_desc"] = STATE["cur_manual"] = ""
         STATE["stop"] = False
 
 
@@ -2664,8 +2677,25 @@ class Handler(BaseHTTPRequestHandler):
             t["status"], t["error"] = "en cola", ""
             STATE["stop"] = False
             STATE["busy"] = True
+            if SESSION["manual"] and search_account("manual"):
+                # cuenta propia (<usuario>_manual): empieza ya, sin tocar las búsquedas automáticas
+                MANUAL_RUN["n"] += 1
+
+                def _manual(t=t, texto=texto):
+                    with MANUAL_LOCK:
+                        try:
+                            do_search_manual(t, texto)
+                        except Exception as e:
+                            t["status"], t["error"] = "error", str(e)[:300]
+                        finally:
+                            MANUAL_RUN["n"] -= 1
+                            STATE["cur_manual"] = ""
+                            save_state()
+                            update_busy()
+                threading.Thread(target=_manual, daemon=True).start()
+                return json_response(self, {"ok": True})
             PRIORITY.append(("manual", t["id"], texto))
-            # prioridad real: si hay una búsqueda automática en marcha se corta y se repite después de esta
+            # sin esa cuenta, prioridad real: si hay una búsqueda automática en marcha se corta y se repite después de esta
             tid, pr = SEARCH_RUN["tid"], SEARCH_RUN["proc"]
             if tid is not None and pr is not None:
                 PREEMPT["tid"] = tid

@@ -34,7 +34,7 @@ Toda la comunicación con Soulseek pasa por `run_sockseek(args, rol)`, que añad
 `--no-progress`, ejecuta sin ventana (`CREATE_NO_WINDOW`) y guarda la salida completa en `app/logs/` (los errores
 enlazan su log: `GET /log/<archivo>`). Según el rol usa una cuenta distinta, porque Soulseek no admite dos sesiones
 con la misma: `descarga` → tu cuenta (puerto base); `busqueda` → `<usuario>_busca` (+1); `cola` → `<usuario>_cola`
-(+2), con tu misma contraseña vía `--user/--pass` (enmascarada en el log). Si una cuenta auxiliar no entra, ese rol
+(+2); `manual` → `<usuario>_manual` (+3, búsquedas manuales en su propio hilo), con tu misma contraseña vía `--user/--pass` (enmascarada en el log). Si una cuenta auxiliar no entra, ese rol
 vuelve a tu cuenta y se serializa con `SESSION_LOCK`.
 
 | Operación | Llamada |
@@ -211,7 +211,7 @@ descargando o esperando cola.
 | `sockseek` | `<carpeta>\sockseek.exe` | Ruta del ejecutable |
 | `carpeta_descargas` | `<carpeta>\Descargas Auto` | Destino |
 | `carpeta_por_lista`, `subcarpetas_por_ano` | `false` | Estructura de carpetas |
-| `puerto_soulseek` | 50001 | Puerto de escucha de Sockseek |
+| `puerto_soulseek` | 50001 | Puerto de escucha de Sockseek (descargas); búsquedas +1, espera en colas +2, búsquedas manuales +3 |
 | `puerto_web` | 8765 | Puerto de la interfaz |
 | `bitrate_minimo` | 320 | kbps mínimos (los formatos sin pérdida siempre valen) |
 | `formatos`, `formato_preferido` | mp3/flac/wav/aiff, mp3 | Formatos aceptados y preferido |

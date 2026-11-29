@@ -1054,7 +1054,19 @@ def parse_pdf(data):
     """Devuelve [{"nombre": "Carpeta/Playlist", "pistas": [(artista, título)]}].
     Entiende las guías de playlists exportadas de Traktor/Rekordbox (cabecera «PLAYLIST n / N PISTAS» y filas
     numeradas con BPM y duración). Para cualquier otro PDF, toma las líneas «Artista - Título»."""
-    import pypdf
+    try:
+        import pypdf
+    except ImportError:
+        if FROZEN:
+            raise
+        # Versión de código sin pypdf: se instala sola la primera vez
+        subprocess.run([sys.executable, "-m", "pip", "install", "--user", "pypdf"], capture_output=True, timeout=300,
+                       creationflags=0x08000000 if os.name == "nt" else 0)
+        import site, importlib
+        importlib.invalidate_caches()
+        if site.getusersitepackages() not in sys.path:
+            sys.path.append(site.getusersitepackages())
+        import pypdf
     reader = pypdf.PdfReader(io.BytesIO(data))
     items = []   # (texto, negrita, tamaño)
     for page in reader.pages:

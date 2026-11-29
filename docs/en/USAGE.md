@@ -101,7 +101,8 @@ that version.
 - **List**: pick a CSV from `listas/` and click **➕ Add to Downloads**. The list is added to the ones already there
   (it doesn't replace them) and its pending tracks are ticked. The same happens with lists coming from the
   bookmarklet, the AI or "Paste list". With more than one list, an **All lists / <list>** filter appears, each track
-  shows its list (📂) and is saved in *its* list's folder. Lists you had open come back when you reopen SoulDJ.
+  shows its list (📂) and is saved in *its* list's folder. The view always shows all lists and, when you add one, the table jumps to its first
+  row. Lists you had open come back when you reopen SoulDJ.
 - **📁 Lists folder** opens the folder where the CSVs are stored.
 - **Download folder**: type it or pick it with **Browse…**. Below, **📁 Open downloads** opens it in your file manager
   and shows the path where each track will be saved.

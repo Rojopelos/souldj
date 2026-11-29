@@ -100,7 +100,8 @@ así que SoulDJ busca exactamente esa versión.
 - **Lista**: elige un CSV de `listas\` y pulsa **➕ Añadir a descargas**. La lista se suma a las que ya hay (no las
   sustituye) y sus pistas pendientes quedan marcadas. Lo mismo pasa con las listas que llegan del marcador, de la IA o
   de «Pegar lista». Con más de una lista aparece un filtro **Todas las listas / <lista>**, cada tema indica su lista
-  (📂) y se guarda en la carpeta de *su* lista. **✕ Quitar lista** la saca de la zona de descargas sin borrar archivos
+  (📂) y se guarda en la carpeta de *su* lista. La vista muestra siempre todas las listas y, al añadir una, la tabla salta
+  a su primera línea. **✕ Quitar lista** la saca de la zona de descargas sin borrar archivos
   (no se puede mientras tenga temas en cola). Al reabrir SoulDJ vuelven todas las listas que tenías.
 - **📁 Carpeta de listas** abre la carpeta donde se guardan los CSV.
 - **Carpeta de descargas**: escríbela o elígela con **Examinar…**. Debajo, **📁 Abrir descargas** la abre en el

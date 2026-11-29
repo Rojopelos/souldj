@@ -262,6 +262,8 @@
     [/^(\d+) listas del PDF añadidas a descargas$/, "$1 lists from the PDF added to Downloads"],
     [/^(\d+) temas?$/, "$1 tracks"], [/^(\d+) temas \(de (\d+)\)$/, "$1 tracks (of $2)"],
     [/^✔ (\d+) temas leídos de (.+)\. Revisa el nombre y pulsa "Crear lista"\.$/, "✔ $1 tracks read from $2. Check the name and click \"Create list\"."],
+    [/^✔ (\d+) temas leídos de (.+)\. Revisa el nombre y pulsa "Crear lista"\. Si la lista tiene más páginas, pulsa el marcador en cada una y se irán sumando aquí\.$/, "✔ $1 tracks read from $2. Check the name and click \"Create list\". If the list has more pages, click the bookmarklet on each one and they'll add up here."],
+    [/^✔ (\d+) temas nuevos de (.+) añadidos a los (\d+) que ya había \((\d+) en total\)\. Sigue con la página siguiente o pulsa "Crear lista"\.$/, "✔ $1 new tracks from $2 added to the $3 already there ($4 in total). Go on with the next page or click \"Create list\"."],
     [/^✔ (\d+) temas importados en (.+)$/, "✔ $1 tracks imported into $2"], [/^✔ (\d+) temas en (.+)$/, "✔ $1 tracks in $2"],
     [/^Son (\d+) temas; máximo 1000$/, "That's $1 tracks; maximum 1000"],
     [/^(\d+) años? × (\d+) = (\d+) temas$/, "$1 year(s) × $2 = $3 tracks"],

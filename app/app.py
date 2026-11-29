@@ -819,6 +819,11 @@ def run_batch():
                 why = error_for(out, r)
                 if r.get("user"):
                     BAD_USERS.add(r["user"])
+                    # el resto de copias de ese mismo usuario fallarían igual (cola llena, desconectado...)
+                    same = [x["idx"] for x in t["results"] if x.get("user") == r["user"]]
+                    for key in ("tried", "tried_group"):
+                        lst = t.setdefault(key, [])
+                        lst.extend(i for i in same if i not in lst)
                 r["failed"] = why
                 t["status"] = "error"
                 t["error"] = "Falló con %s: %s." % (r.get("user") or "?", why)
@@ -835,7 +840,7 @@ def run_batch():
 def queue_best(t):
     """Elige la mejor versión original aún no probada y la pone en la cola de descargas."""
     tried = t.setdefault("tried", [])
-    if len(tried) >= 6:
+    if t.get("intentos", 0) >= 6:
         t["error"] = (t.get("error") or "") + " Probadas 6 fuentes; pulsa Reintentar más tarde o elige otra versión."
         return False
     pool = [x for x in t["results"] if x["idx"] not in tried]
@@ -851,6 +856,7 @@ def queue_best(t):
             t["error"] = (t.get("error") or "") + " Han fallado todas las fuentes de la versión original; pulsa ↻ para reintentar o elige otra versión."
         return False
     tried.append(best["idx"])
+    t["intentos"] = t.get("intentos", 0) + 1
     t["status"] = "en cola"
     best["state"] = "en cola"
     PENDING.append((t, best, True))
@@ -860,7 +866,8 @@ def queue_best(t):
 def queue_group(t, vkey, front=False):
     """Descarga la mejor copia de una versión concreta; si falla, prueba la siguiente copia (hasta 6)."""
     tried = t.setdefault("tried_group", [])
-    if len(tried) >= 6:
+    t["intentos_grupo"] = t.get("intentos_grupo", 0)
+    if t["intentos_grupo"] >= 6:
         t["error"] = (t.get("error") or "") + " Probadas 6 copias de esa versión."
         return False
     pref = "." + CFG["formato_preferido"].lower()
@@ -872,6 +879,7 @@ def queue_group(t, vkey, front=False):
                               -(r["bitrate"] or (320 if r["ext"] in LOSSLESS else 0)), r["order"]))
     best = cands[0]
     tried.append(best["idx"])
+    t["intentos_grupo"] += 1
     t["status"] = "en cola"
     best["state"] = "en cola"
     if front:
@@ -894,6 +902,7 @@ def process(t, auto_download):
             save_state()
         if auto_download and t["results"] and not t.get("final"):
             t["tried"] = []
+            t["intentos"] = 0
             queue_best(t)
     except Exception as e:
         t["status"] = "error"
@@ -938,6 +947,7 @@ def worker():
                     t = find_track(tid)
                     if t:
                         t["tried_group"] = []
+                        t["intentos_grupo"] = 0
                         queue_group(t, vkey)
                 elif kind == "pick":
                     _, tid, ridx = job
@@ -1853,6 +1863,25 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        self.track(self._do_GET)
+
+    def do_POST(self):
+        self.track(self._do_POST)
+
+    def track(self, fn):
+        p = self.path.split("?")[0]
+        vivo = p not in ("/api/adios",)
+        if vivo:
+            ACTIVITY["t"] = time.time()
+            ACTIVITY["en_curso"] += 1
+        try:
+            fn()
+        finally:
+            if vivo:
+                ACTIVITY["en_curso"] -= 1
+                ACTIVITY["t"] = time.time()
+
+    def _do_GET(self):
         p = urlparse(self.path).path
         m = re.match(r"^/audio/(\d+)$", p)
         if m:
@@ -1865,6 +1894,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
         elif p == "/api/listas":
@@ -1917,7 +1947,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
-    def do_POST(self):
+    def _do_POST(self):
         p = urlparse(self.path).path
         b = self.body()
         if p == "/api/cargar":
@@ -2175,6 +2205,7 @@ class Handler(BaseHTTPRequestHandler):
             if t:
                 with LOCK:
                     t["tried_group"] = []
+                    t["intentos_grupo"] = 0
                     t["error"] = ""
                     ok = queue_group(t, b["vkey"], front=True)   # pasa la primera en la cola de descargas
                     if ok:
@@ -2344,6 +2375,7 @@ def open_folder_front(path):
 
 CLIENTS = {}          # ventanas abiertas de la interfaz: id -> último latido
 LAST_BYE = {"t": None}
+ACTIVITY = {"t": time.time(), "en_curso": 0}   # cualquier petición de la interfaz mantiene vivo SoulDJ
 
 
 def fix_std_streams():
@@ -2423,17 +2455,21 @@ def shutdown(reason=""):
 
 
 def watchdog():
-    """Cierra SoulDJ cuando se cierra la última ventana de la interfaz: al recibir su aviso de salida (8 s de
-    margen por si solo se recarga) o si ninguna da señales en 3 minutos (Chrome ralentiza las minimizadas)."""
+    """Cierra SoulDJ cuando se cierra la última ventana: tras el aviso de salida, si en 10 s no queda ninguna
+    ventana dando señales ni llega ninguna petición (y no hay ninguna en curso, como leer un PDF grande);
+    o si en 3 minutos no llega nada (Chrome ralentiza las ventanas minimizadas)."""
     while True:
         time.sleep(2)
         now = time.time()
         for cid, ts in list(CLIENTS.items()):
             if now - ts > 180:
                 CLIENTS.pop(cid, None)
-        if not CLIENTS and LAST_BYE["t"] and now - LAST_BYE["t"] > 8:
+        quiet = now - ACTIVITY["t"]
+        if ACTIVITY["en_curso"] > 0:
+            continue
+        if not CLIENTS and LAST_BYE["t"] and now - LAST_BYE["t"] > 10 and quiet > 10:
             shutdown("ventana cerrada")
-        if not CLIENTS and LAST_BYE["t"] is None and getattr(watchdog, "visto", False):
+        if getattr(watchdog, "visto", False) and quiet > 180:
             shutdown("sin señal de la interfaz")
         if CLIENTS:
             watchdog.visto = True

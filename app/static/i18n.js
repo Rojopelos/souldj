@@ -284,6 +284,8 @@
     [/^Petición creada\. Ahora dile a Claude:$/, "Request created. Now tell Claude:"], [/^"genera la petición"$/, "\"generate the request\""], [/^→ creará$/, "→ it will create"],
     [/^«(.+)» añadida a descargas · (\d+) listas?$/, "«$1» added to Downloads · $2 list(s)"],
     [/^¿Quitar «(.+)» de la zona de descargas\? No se borra ningún archivo y puedes volver a añadirla cuando quieras\.$/, "Remove «$1» from Downloads? No files are deleted and you can add it back any time."],
+    [/^¿Quitar «(.+)» de la zona de descargas\? Se cancelan sus temas en cola\. No se borra ningún archivo y puedes volver a añadirla cuando quieras\.$/, "Remove «$1» from Downloads? Its queued tracks are cancelled. No files are deleted and you can add it back any time."],
+    [/^«(.+)» quitada de la zona de descargas\.$/, "«$1» removed from Downloads."],
     [/^(\d+) temas en cola para reintentar$/, "$1 tracks queued for retry"], [/^(\d+) temas reanudados$/, "$1 tracks resumed"],
     [/^(\d+) completados ocultados$/, "$1 completed hidden"], [/^(\d+) temas en cola para analizar BPM y tono$/, "$1 tracks queued for BPM and key analysis"],
     [/^Valoración guardada en la app, pero no en el archivo: (.*)$/, "Rating saved in the app but not in the file: $1"],

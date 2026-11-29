@@ -584,7 +584,7 @@ def restore_session():
                 FREE_ID[0] = max(FREE_ID[0], max(t["id"] for t in libre))
         except Exception:
             pass
-    abiertas = CFG.get("listas_abiertas") or ([CFG["ultima_lista"]] if CFG.get("ultima_lista") else [])
+    abiertas = CFG["listas_abiertas"] if "listas_abiertas" in CFG else ([CFG["ultima_lista"]] if CFG.get("ultima_lista") else [])
     for name in abiertas:
         if os.path.exists(os.path.join(LISTS_DIR, name)):
             try:
@@ -704,10 +704,19 @@ ACTIVE_STATES = ("buscando", "descargando", "en cola", "esperando cola")
 
 
 def unload_list(name):
-    """Quita una lista de la zona de descargas (sus archivos y su estado guardado se conservan)."""
+    """Quita una lista de la zona de descargas (sus archivos y su estado guardado se conservan). Si tenía temas en
+    cola o esperando turno, se cancelan; lo que ya se esté bajando en ese momento termina, pero la lista no vuelve."""
     with LOCK:
-        if any(x.get("lista") == name and x["status"] in ACTIVE_STATES for x in STATE["tracks"]):
-            return False
+        save_state()
+        fuera = {x["id"] for x in STATE["tracks"] if x.get("lista") == name}
+        for t in STATE["tracks"]:
+            if t["id"] in fuera and t["status"] in ACTIVE_STATES:
+                t["status"] = "encontrado" if t.get("results") else "pendiente"
+                t.pop("prog", None)
+        PENDING[:] = [e for e in PENDING if e[0]["id"] not in fuera]
+        WAITING[:] = [t for t in WAITING if t["id"] not in fuera]
+        PRIORITY[:] = [j for j in PRIORITY if not (len(j) > 1 and j[1] in fuera)]
+        QUITADAS.update(fuera)
         save_state()
         STATE["tracks"] = [x for x in STATE["tracks"] if x.get("lista") != name]
         if name in STATE.get("listas", []):
@@ -717,6 +726,9 @@ def unload_list(name):
     CFG["ultima_lista"] = STATE["lista"]
     save_config()
     return True
+
+
+QUITADAS = set()   # ids de temas de listas quitadas: si un trabajo pendiente los nombra, se ignora
 
 
 # ----------------------------------------------------------------- lógica principal
@@ -1508,6 +1520,8 @@ def arreglar_nombres(tracks):
 
 
 def find_track(tid):
+    if tid in QUITADAS:
+        return None
     for x in STATE["tracks"] + STATE["libre"]:
         if x["id"] == tid:
             return x
@@ -2843,7 +2857,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "aviso": "Esa lista ya está en descargas y tiene temas en marcha; no se ha recargado." if res == "ya_cargada" else ""})
         elif p == "/api/quitar_lista":
             ok = unload_list(b.get("lista", ""))
-            json_response(self, {"ok": ok} if ok else {"error": "Esa lista tiene temas en cola o descargando; párala antes de quitarla."})
+            json_response(self, {"ok": ok, "listas": list(STATE.get("listas", []))})
         elif p == "/api/ejecutar":
             auto = b.get("modo") == "auto"
             ids = b.get("ids")

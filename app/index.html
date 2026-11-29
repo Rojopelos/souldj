@@ -1136,10 +1136,13 @@ function mostrarNuevos(ids){
 }
 async function quitarLista(){
   const l = $("flista").value; if (!l) return;
-  if (!confirm(`¿Quitar «${l.replace(/\.csv$/i,"")}» de la zona de descargas? No se borra ningún archivo y puedes volver a añadirla cuando quieras.`)) return;
+  if (!confirm(`¿Quitar «${l.replace(/\.csv$/i,"")}» de la zona de descargas? Se cancelan sus temas en cola. No se borra ningún archivo y puedes volver a añadirla cuando quieras.`)) return;
   const r = await api("/api/quitar_lista",{lista:l});
-  if (r.error) { $("status").textContent = r.error; return; }
-  saveUI("flista",""); refresh();
+  if (r.error) { alert(r.error); return; }
+  // vuelve a «Todas las listas», sin la que se ha quitado
+  saveUI("flista", ""); $("flista").value = ""; sel.clear();
+  await refresh();
+  $("status").textContent = `«${l.replace(/\.csv$/i,"")}» quitada de la zona de descargas.`;
 }
 async function ejecutar(modo, ids){ await api("/api/ejecutar",{modo, ids: ids && ids.length? ids : null}); refresh(); }
 async function reintentarFallidas(){ const r = await api("/api/reintentar_fallidas",{}); $("status").textContent = r.n+" temas en cola para reintentar"; refresh(); }

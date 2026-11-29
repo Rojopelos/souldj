@@ -9,12 +9,12 @@ The skill's instructions are in Spanish; Claude follows them regardless of your 
 ## Flow
 
 ```
-AI form ──► peticiones/peticion_<date>.json
+✨ Generate list ──► peticiones/peticion_<date>.json
                       │
-      ⚡ Generate with Claude (app.py → ia_generar)
+      (app.py → ia_generar, in the same click)
                       │
    claude -p "/souldj-listas peticiones/<file>.json …"
-          --output-format json --permission-mode acceptEdits
+          --output-format stream-json --verbose --permission-mode acceptEdits
           --allowedTools "WebSearch,WebFetch,Read,Write,Edit,Glob,Grep"
           (working directory: the SoulDJ folder)
                       │
@@ -23,11 +23,12 @@ AI form ──► peticiones/peticion_<date>.json
                       ▼
    listas/<archivo_lista>.csv  (Year,Artist,Title,Genre; UTF-8 with BOM)
                       │
-   The app detects the CSV → request "✔ list created" → Open in Downloads
+   ✔ List generated (tracks, cost) → ➕ Add to Downloads
 ```
 
-- It runs in the background. The app shows *generating… Ns* and, when done, Claude's summary and the estimated cost
-  (`total_cost_usd` from the JSON output).
+- It runs in the background. With `stream-json`, every tool Claude uses (web search, page read, file written) becomes
+  a line in the UI log (`describe_tool`); when done, the track count, Claude's summary and the estimated cost
+  (`total_cost_usd` from the `result` event) are shown.
 - The full output is saved in `app/logs/…claude <request>.txt`.
 - `acceptEdits` lets Claude write files inside the SoulDJ folder without asking. Web tools are explicitly approved with
   `--allowedTools`. Claude can't run system commands in this call.
@@ -64,7 +65,7 @@ If the skill is missing, **Install skill** (`POST /api/ia_instalar_skill`) copie
 
 ## Signing in
 
-If you aren't signed in, clicking **⚡ Generate with Claude** (or Claude answering "Not logged in") opens the **Sign in
+If you aren't signed in, clicking **✨ Generate list** (or Claude answering "Not logged in") opens the **Sign in
 to Claude** dialog: *Sign in* runs `claude auth login` in a console, which opens your browser. The dialog closes by
 itself when the session is detected and the request is generated right away.
 

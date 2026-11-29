@@ -35,16 +35,21 @@ You can change it any time with the **👤** button in the header.
 
 ### 🤖 AI · Hit list
 
-1. Fill in the style, first and last year (between 1950 and the current year; the first can't be after the last),
-   tracks per year (1–100, up to 1000 tracks per request), up to 3 examples and, optionally, notes. The form won't let
-   you continue if a value doesn't make sense.
-2. **Create request** saves it in `peticiones/`.
-3. Click **⚡ Generate with Claude** on that request. Claude Code researches the official charts for each year and
-   creates the CSV in `listas/`. When done, the request shows **✔ list created** and **Open in Downloads →**.
+At the top is the **AI status** box: it checks whether Claude Code is installed, whether you're signed in and whether
+the skill is installed, and includes the manual setup steps. You can't generate until all three checks are green.
+More in [AI.md](AI.md).
 
-The **AI status** box checks whether Claude Code is installed, whether you're signed in and whether the skill is
-installed, and includes the manual setup steps. If you aren't signed in, a **Sign in to Claude** dialog opens. More in
-[AI.md](AI.md).
+1. Fill in the style, first and last year (between 1950 and the current year; the first can't be after the last),
+   tracks per year (1–100, up to 1000 tracks per request) and up to 3 examples. The **notes for Claude** come
+   pre-filled with the default criterion (each year's official top charts and hit lists for the style); change them
+   if you want something else.
+2. Click **✨ Generate list**. Below, the log shows the process: request created, *Generating list with Claude……* with
+   the elapsed time and what Claude is doing right now (what it searches, which page it reads…).
+3. When it finishes you get *✔ List generated* with the track count and estimated cost, and the green
+   **➕ Add to Downloads** button becomes active, taking the list straight to Downloads.
+
+**Previously generated lists** keeps the earlier ones, with **➕ Add to Downloads**, **✨ Generate** for unfinished ones
+and 🗑 to delete them. If you close the window while generating, the log resumes when you come back.
 
 ### 🎧 Playlist (browser bookmarklet)
 
@@ -111,9 +116,8 @@ To the right of the panel: a display with artist, title, version, BPM, key and f
 bars. Each downloaded track's ▶ button plays it. Previous and next follow the table's order and filters, and the space
 bar pauses.
 
-- **📂 Play folder**: pick any folder (also outside SoulDJ) and it starts with the first track it finds; ⏮ and ⏭ go
-  through every audio file in that folder and its subfolders, alphabetically.
-- **🎵 Play file**: pick a specific audio file.
+- **📂** (next to ⏭) opens music from your computer: pick a track in any folder (also outside SoulDJ), it plays, and ⏮
+  and ⏭ go through the rest of the audio files in that folder and its subfolders, alphabetically.
 
 The browser plays MP3, FLAC, WAV, M4A and OGG; usually not AIFF.
 

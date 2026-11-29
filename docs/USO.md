@@ -34,15 +34,21 @@ Puedes cambiarla cuando quieras con el botón **👤** de la cabecera.
 
 ### 🤖 IA · Lista de éxitos
 
-1. Rellena estilo, año inicial y año final (entre 1950 y el año actual; el inicial no puede ser posterior al final),
-   resultados por año (1–100, con un máximo de 1000 temas por petición), hasta 3 ejemplos y, si quieres, notas.
-   El formulario no deja continuar si algún dato no es coherente.
-2. **Crear petición** la guarda en `peticiones\`.
-3. Pulsa **⚡ Generar con Claude** en esa petición. Claude Code investiga las listas oficiales de cada año y crea
-   el CSV en `listas\`. Cuando termina, la petición pasa a **✔ lista creada** y aparece **Abrir en Descargas →**.
+Arriba está el recuadro **Estado de la IA**: comprueba si Claude Code está instalado, si hay sesión iniciada y si la
+skill está instalada, e incluye las instrucciones para configurarlo a mano. Hasta que las tres comprobaciones estén
+en verde no se puede generar. Más detalles en [IA.md](IA.md).
 
-El recuadro **Estado de la IA** comprueba si Claude Code está instalado, si hay sesión iniciada y si la skill está
-instalada, e incluye las instrucciones para configurarlo a mano. Más detalles en [IA.md](IA.md).
+1. Rellena estilo, año inicial y año final (entre 1950 y el año actual; el inicial no puede ser posterior al final),
+   resultados por año (1–100, con un máximo de 1000 temas por petición) y hasta 3 ejemplos. Las **notas para Claude**
+   vienen rellenas con el criterio por defecto (los tops y listas de éxitos oficiales del estilo de cada año);
+   cámbialas si quieres otra cosa.
+2. Pulsa **✨ Generar lista**. Debajo, el registro va mostrando el proceso: petición creada, *Generando lista con
+   Claude……* con el tiempo y lo que Claude está haciendo en ese momento (qué busca en la web, qué página lee…).
+3. Al terminar aparece *✔ Lista generada* con el número de temas y el coste estimado, y se activa en verde
+   **➕ Añadir a descargas**, que la lleva directamente al área de descargas.
+
+En **Listas generadas anteriormente** quedan las anteriores, con **➕ Añadir a descargas**, **✨ Generar** para las que
+no se completaron y 🗑 para borrarlas. Si cierras la ventana mientras se genera, al volver se retoma el registro.
 
 ### 🎧 Playlist (marcador del navegador)
 
@@ -110,9 +116,8 @@ A la derecha del panel: display con artista, título, versión, BPM, tono y form
 volumen. El botón ▶ de cada tema descargado lo reproduce. Anterior y siguiente siguen el orden y los filtros de la
 tabla, y la barra espaciadora pausa.
 
-- **📂 Reproducir carpeta**: eliges una carpeta cualquiera (también fuera de SoulDJ) y empieza por el primer tema que
-  encuentra; ⏮ y ⏭ recorren todos los audios de esa carpeta y sus subcarpetas, en orden alfabético.
-- **🎵 Reproducir archivo**: eliges un archivo de audio concreto.
+- **📂** (junto a ⏭) abre música de tu equipo: eliges un tema de cualquier carpeta (también fuera de SoulDJ), se
+  reproduce, y ⏮ y ⏭ recorren el resto de audios de esa carpeta y sus subcarpetas, en orden alfabético.
 
 El navegador reproduce MP3, FLAC, WAV, M4A y OGG; AIFF normalmente no.
 

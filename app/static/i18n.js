@@ -90,6 +90,16 @@
     "Escribe el estilo de música.": "Type the music style.", "Años y resultados por año deben ser números.": "Years and tracks per year must be numbers.",
     "El año inicial no puede ser posterior al final.": "The first year can't be after the last one.", "Resultados por año: entre 1 y 100.": "Tracks per year: between 1 and 100.",
     "Claude tardó más de una hora; se ha cancelado.": "Claude took more than an hour; cancelled.",
+    // generar lista con IA
+    "🤖 ¿Qué lista quieres?": "🤖 What list do you want?", "Notas para Claude": "Notes for Claude", "✨ Generar lista": "✨ Generate list",
+    "Se activa cuando la lista está creada": "Enabled once the list is created",
+    "Rellena el formulario y pulsa ✨ Generar lista. Claude Code buscará los éxitos de cada año y creará la lista; tarda unos minutos.":
+      "Fill in the form and click ✨ Generate list. Claude Code will look up each year's hits and build the list; it takes a few minutes.",
+    "Listas generadas anteriormente": "Previously generated lists", "sin generar": "not generated", "✨ Generar": "✨ Generate",
+    "Configura Claude Code arriba": "Set up Claude Code above", "· Completa el estado de la IA (arriba) para poder generar": "· Complete the AI status (above) to generate",
+    ". Con todo en verde se activa": ". With everything green,", "✔ lista creada": "✔ list created",
+    "› Lista lista: pulsa ➕ Añadir a descargas": "› List ready: click ➕ Add to Downloads",
+    "✖ Claude Code no tiene la sesión iniciada": "✖ Claude Code isn't signed in", "✖ No se pudo generar la lista": "✖ The list couldn't be generated",
     // playlists (marcador)
     "Marcador (todos los servicios)": "Bookmarklet (all services)", "Amazon Music: alternativas": "Amazon Music: alternatives",
     "Sin API ni Premium:": "No API or Premium needed:",
@@ -140,6 +150,8 @@
     "— Sin reproducir —": "— Nothing playing —", "Pulsa ▶ en un tema descargado": "Click ▶ on a downloaded track",
     "⬇ Descargar originales": "⬇ Download originals", "🔎 Solo buscar versiones": "🔎 Only search versions", "↻ Reintentar fallidas": "↻ Retry failed",
     "🧹 Limpiar completados": "🧹 Clear completed", "👁 Mostrar lista completa": "👁 Show full list",
+    "Abrir música de tu equipo: elige un tema y se reproduce junto con el resto de su carpeta": "Open music from your computer: pick a track and it plays along with the rest of its folder",
+    "Elige un tema en la ventana que se ha abierto…": "Pick a track in the window that just opened…",
     "📂 Reproducir carpeta": "📂 Play folder", "🎵 Reproducir archivo": "🎵 Play file",
     "Elige una carpeta y reproduce sus temas desde el primero": "Pick a folder and play its tracks from the first one",
     "Elige un archivo de audio concreto": "Pick a specific audio file", "Elige el archivo en la ventana que se ha abierto…": "Pick the file in the window that just opened…",
@@ -183,6 +195,13 @@
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
     [/^Versión (.+)$/, "Version $1"],
+    [/^✔ Petición creada: (.+)$/, "✔ Request created: $1"],
+    [/^› Creando petición(\.*\s*)$/, "› Creating request$1"],
+    [/^› Generando lista con Claude(\.*\s*)(\d+:\d{2})$/, "› Generating list with Claude$1$2"],
+    [/^✔ Lista generada en (\d+:\d{2})(.*)$/, "✔ List generated in $1$2"],
+    [/^✔ (.+\.csv) · (\d+) temas$/, "✔ $1 · $2 tracks"],
+    [/^· (Buscando en la web|Leyendo|Escribiendo|Revisando archivos|Usando la skill|Leyendo la petición y preparando la búsqueda)(.*)$/, (m, a, b) => "· " + ({"Buscando en la web": "Searching the web", "Leyendo": "Reading", "Escribiendo": "Writing", "Revisando archivos": "Checking files", "Usando la skill": "Using the skill", "Leyendo la petición y preparando la búsqueda": "Reading the request and preparing the search"}[a]) + b],
+
     [/^→ (.*)$/, (m, p) => "→ " + p.replace("<año>", "<year>").replace("<nombre de cada lista>", "<each list name>")],
     [/^Vuelve a mostrar los (\d+) temas ocultados con Limpiar completados$/, "Shows again the $1 tracks hidden with Clear completed"],
     [/^📂 (.+?)(?: · (\d+)\/(\d+))?(?: · ([A-Z0-9]+))?$/, (m, f, i, n, e) => `📂 ${f}${i ? ` · ${i}/${n}` : ""}${e ? " · " + e : ""}`],
@@ -273,12 +292,16 @@
     }
   }
 
+  const NOTES_ES = "Usa los tops y listas de éxitos oficiales del estilo para cada año (Beatport, Billboard, PROMUSICAE, 1001Tracklists…), ordenados por popularidad.";
+  const NOTES_EN = "Use the style's official top charts and hit lists for each year (Beatport, Billboard, PROMUSICAE, 1001Tracklists…), ordered by popularity.";
   let obs = null;
   function start() {
     if (lang !== "en") return;
     document.documentElement.lang = "en";
     document.title = tr(document.title);
     translateNode(document.body);
+    const notas = document.getElementById("g_notas");
+    if (notas && notas.value.trim() === NOTES_ES) notas.value = NOTES_EN;
     obs = new MutationObserver(muts => {
       for (const m of muts) {
         if (m.type === "characterData") translateNode(m.target);

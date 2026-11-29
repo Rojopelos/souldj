@@ -161,7 +161,7 @@ archivo; `smart_title()` pone mayúsculas si todo viene en minúsculas. Otros PD
 
 ## Reproductor de carpetas y archivos
 
-`/api/pl_carpeta` y `/api/pl_archivo` abren un selector nativo (`pick_folder`/`pick_file`: AppleScript en macOS,
+`/api/pl_abrir` (botón 📂: eliges un tema y se cargan los audios de su carpeta, empezando por él), `/api/pl_carpeta` y `/api/pl_archivo` abren un selector nativo (`pick_folder`/`pick_file`: AppleScript en macOS,
 `zenity`/`kdialog` en Linux, tkinter en Windows), guardan las rutas en `EXT_FILES` y devuelven ids `x0, x1…`, que se
 sirven por `/audio/x<n>` con soporte de `Range`. La interfaz cambia a modo «externo» y ⏮/⏭ recorren esa lista.
 
@@ -246,7 +246,7 @@ Todas las rutas devuelven JSON. Las `POST` reciben JSON.
 | POST | `/api/cuenta`, `/api/cuenta_probar` | Guardar la cuenta de Soulseek o probar la conexión |
 | POST | `/api/quitar_lista` | Saca una lista de la zona de descargas |
 | POST | `/api/pdf_analizar`, `/api/pdf_crear` | Leer un PDF de playlists y crear sus listas (columna `Folder`) |
-| POST | `/api/pl_carpeta`, `/api/pl_archivo` | Elegir carpeta o archivo para el reproductor |
+| POST | `/api/pl_abrir`, `/api/pl_carpeta`, `/api/pl_archivo` | Elegir música del equipo para el reproductor |
 | POST | `/api/ia_login` | Abrir `claude auth login` en una consola |
 | GET/POST | `/api/info`, `/api/ping`, `/api/adios`, `/api/salir` | Versión y autoría; latido y cierre de ventanas; salir |
 

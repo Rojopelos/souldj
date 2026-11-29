@@ -8,12 +8,12 @@ de Anthropic, mediante una skill incluida en el repositorio: [`skill/souldj-list
 ## Flujo
 
 ```
-Formulario IA ──► peticiones\peticion_<fecha>.json
+✨ Generar lista ──► peticiones\peticion_<fecha>.json
                       │
-      ⚡ Generar con Claude (app.py → ia_generar)
+      (app.py → ia_generar, en el mismo clic)
                       │
    claude -p "/souldj-listas peticiones/<fichero>.json …"
-          --output-format json --permission-mode acceptEdits
+          --output-format stream-json --verbose --permission-mode acceptEdits
           --allowedTools "WebSearch,WebFetch,Read,Write,Edit,Glob,Grep"
           (directorio de trabajo: carpeta de SoulDJ)
                       │
@@ -22,11 +22,12 @@ Formulario IA ──► peticiones\peticion_<fecha>.json
                       ▼
    listas\<archivo_lista>.csv  (Year,Artist,Title,Genre; UTF-8 con BOM)
                       │
-   La app detecta el CSV → petición "✔ lista creada" → Abrir en Descargas
+   ✔ Lista generada (temas, coste) → ➕ Añadir a descargas
 ```
 
-- Se ejecuta en segundo plano. La app muestra *generando… Ns* y, al acabar, el resumen de Claude y el coste estimado
-  (`total_cost_usd` de la salida JSON).
+- Se ejecuta en segundo plano. Con `stream-json`, cada herramienta que usa Claude (búsqueda web, página leída, archivo
+  escrito) se convierte en una línea del registro de la interfaz (`describe_tool`); al acabar se muestran el número
+  de temas, el resumen de Claude y el coste estimado (`total_cost_usd` del evento `result`).
 - La salida completa queda en `app\logs\…claude <petición>.txt`.
 - `acceptEdits` permite a Claude escribir archivos dentro de la carpeta de SoulDJ sin preguntar. Las herramientas
   web se aprueban expresamente con `--allowedTools`. Claude no puede ejecutar comandos de sistema en esta llamada.
@@ -76,7 +77,7 @@ funciona desde la app de escritorio de Claude si le das acceso a la carpeta y su
 
 ## Inicio de sesión
 
-Si no hay sesión, al pulsar **⚡ Generar con Claude** (o si Claude responde «Not logged in») se abre la ventana
+Si no hay sesión, al pulsar **✨ Generar lista** (o si Claude responde «Not logged in») se abre la ventana
 **Inicia sesión en Claude**: el botón *Iniciar sesión* lanza `claude auth login` en una consola, que abre el navegador.
 La ventana se cierra sola al detectar la sesión y la petición se genera a continuación.
 

@@ -1751,37 +1751,89 @@ def ia_login():
 LOGIN_ERRORS = ("not logged in", "please run /login", "invalid api key", "oauth token has expired", "authentication_error")
 
 
+def describe_tool(name, inp):
+    """Texto corto para el registro de la interfaz a partir de una herramienta que usa Claude."""
+    inp = inp or {}
+    if name == "WebSearch":
+        return "Buscando en la web: %s" % (inp.get("query") or "")[:90]
+    if name == "WebFetch":
+        url = inp.get("url") or ""
+        return "Leyendo %s" % (urlparse(url).netloc or url)[:90]
+    if name in ("Write", "Edit"):
+        return "Escribiendo %s" % os.path.basename(inp.get("file_path") or "")
+    if name == "Read":
+        return "Leyendo %s" % os.path.basename(inp.get("file_path") or "")
+    if name in ("Glob", "Grep"):
+        return "Revisando archivos"
+    if name == "Skill":
+        return "Usando la skill %s" % (inp.get("skill") or inp.get("name") or SKILL_NAME)
+    return name
+
+
 def ia_generar(fichero):
-    """Lanza Claude Code en segundo plano para que procese una petición con la skill."""
+    """Lanza Claude Code en segundo plano para que procese una petición con la skill; va guardando los pasos."""
     exe = find_claude()
-    job = {"estado": "generando", "salida": "", "inicio": time.time(), "fin": None, "coste": None}
+    archivo = ""
+    try:
+        with open(os.path.join(REQ_DIR, fichero), encoding="utf-8") as f:
+            archivo = json.load(f).get("archivo_lista", "")
+    except Exception:
+        pass
+    job = {"estado": "generando", "salida": "", "inicio": time.time(), "fin": None, "coste": None,
+           "pasos": [], "archivo": archivo, "temas": None}
     IA_JOBS[fichero] = job
     rel = "peticiones/" + fichero
     prompt = ("/%s %s\n\nProcesa esta petición de SoulDJ y escribe la lista CSV en la carpeta listas. "
               "Trabaja sin hacer preguntas: si algo no está claro, toma la opción más razonable y dilo en el resumen." % (SKILL_NAME, rel))
-    cmd = [exe, "-p", prompt, "--output-format", "json", "--permission-mode", "acceptEdits",
+    cmd = [exe, "-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
            "--allowedTools", "WebSearch,WebFetch,Read,Write,Edit,Glob,Grep"]
     def run():
+        raw = []
         try:
-            p = subprocess.run(cmd, cwd=BASE_DIR, capture_output=True, timeout=3600, stdin=subprocess.DEVNULL,
-                               creationflags=0x08000000 if os.name == "nt" else 0)
-            out = decode(p.stdout or b"") + ("\n" + decode(p.stderr) if p.stderr else "")
-            log_write("claude %s" % fichero, "CMD: %s\nRC: %s\n\n%s" % (" ".join(cmd[:2]), p.returncode, out))
-            result = out
-            try:
-                d = json.loads(decode(p.stdout or b"{}"))
-                result = d.get("result") or out
-                job["coste"] = d.get("total_cost_usd")
-                if d.get("is_error"):
-                    p.returncode = p.returncode or 1
-            except Exception:
-                pass
-            job["salida"] = result[-4000:]
-            job["estado"] = "hecha" if p.returncode == 0 else "error"
-            if job["estado"] == "error" and any(k in out.lower() for k in LOGIN_ERRORS):
+            p = subprocess.Popen(cmd, cwd=BASE_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 creationflags=0x08000000 if os.name == "nt" else 0)
+            killer = threading.Timer(3600, p.kill)
+            killer.start()
+            final = None
+            for line in p.stdout:
+                txt = decode(line)
+                raw.append(txt)
+                try:
+                    d = json.loads(txt)
+                except Exception:
+                    continue
+                if d.get("type") == "assistant":
+                    for c in (d.get("message") or {}).get("content") or []:
+                        if c.get("type") == "tool_use":
+                            job["pasos"].append(describe_tool(c.get("name"), c.get("input")))
+                            job["pasos"] = job["pasos"][-60:]
+                elif d.get("type") == "result":
+                    final = d
+            p.wait()
+            killer.cancel()
+            out = "".join(raw)
+            log_write("claude %s" % fichero, "CMD: %s\nRC: %s\n\n%s" % (" ".join(cmd[:2]), p.returncode, out[-200000:]))
+            ok = p.returncode == 0
+            if final:
+                job["salida"] = (final.get("result") or "")[-4000:]
+                job["coste"] = final.get("total_cost_usd")
+                ok = ok and not final.get("is_error")
+            else:
+                job["salida"] = out[-4000:]
+                ok = False
+            path = os.path.join(LISTS_DIR, archivo) if archivo else ""
+            if path and os.path.exists(path):
+                try:
+                    job["temas"] = len(read_list(path))
+                except Exception:
+                    pass
+            if not ok and path and os.path.exists(path) and job["temas"]:
+                ok = True   # la lista está escrita aunque Claude terminara con aviso
+            job["estado"] = "hecha" if ok else "error"
+            if not ok and any(k in out.lower() for k in LOGIN_ERRORS):
                 job["login"] = True
-        except subprocess.TimeoutExpired:
-            job["estado"], job["salida"] = "error", "Claude tardó más de una hora; se ha cancelado."
+            if p.returncode and p.returncode < 0 and not final:
+                job["salida"] = "Claude tardó más de una hora; se ha cancelado."
         except Exception as e:
             job["estado"], job["salida"] = "error", str(e)
         job["fin"] = time.time()
@@ -1989,11 +2041,13 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         with open(os.path.join(REQ_DIR, f), encoding="utf-8") as fh:
                             d = json.load(fh)
-                        d["hecha"] = os.path.exists(os.path.join(LISTS_DIR, d.get("archivo_lista", "")))
                         d["fichero"] = f
                         j = IA_JOBS.get(f)
+                        d["hecha"] = os.path.exists(os.path.join(LISTS_DIR, d.get("archivo_lista", ""))) and \
+                            not (j and j.get("estado") == "generando")
                         if j:
-                            d["ia"] = {k: j[k] for k in ("estado", "salida", "coste")}
+                            d["ia"] = {k: j.get(k) for k in ("estado", "salida", "coste", "temas")}
+                            d["ia"]["pasos"] = j.get("pasos", [])[-5:]
                             d["ia"]["login"] = bool(j.get("login"))
                             d["ia"]["segundos"] = int((j["fin"] or time.time()) - j["inicio"])
                         out.append(d)
@@ -2203,9 +2257,10 @@ class Handler(BaseHTTPRequestHandler):
                  "hasta": b.get("hasta"), "por_ano": b.get("por_ano"), "ejemplos": b.get("ejemplos", []),
                  "notas": b.get("notas", ""), "archivo_lista": nombre + ".csv",
                  "instrucciones": "Procesar con la skill souldj-listas: crear listas/%s.csv (Year,Artist,Title,Genre)." % nombre}
-            with open(os.path.join(REQ_DIR, "peticion_%s.json" % ts), "w", encoding="utf-8") as f:
+            fichero = "peticion_%s.json" % ts
+            with open(os.path.join(REQ_DIR, fichero), "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=2)
-            json_response(self, {"ok": True, "archivo": d["archivo_lista"]})
+            json_response(self, {"ok": True, "archivo": d["archivo_lista"], "fichero": fichero})
         elif p == "/api/buscar_libre":
             q = (b.get("texto") or "").strip()
             if not q:
@@ -2273,6 +2328,27 @@ class Handler(BaseHTTPRequestHandler):
             if not files:
                 return json_response(self, {"error": "No hay archivos de audio en esa carpeta."})
             json_response(self, {"carpeta": ruta, "pistas": player_files(files)})
+        elif p == "/api/pl_abrir":
+            # Un solo selector: eliges un archivo; se reproduce y ⏮/⏭ recorren el resto de su carpeta (y subcarpetas)
+            try:
+                ruta = pick_file("Elige un tema: se reproducirá con el resto de su carpeta",
+                                 CFG.get("ultima_carpeta_pl") or CFG["carpeta_descargas"])
+            except Exception as ex:
+                return json_response(self, {"error": str(ex)})
+            if not ruta:
+                return json_response(self, {"cancelado": True})
+            carpeta = os.path.dirname(ruta)
+            CFG["ultima_carpeta_pl"] = carpeta
+            save_config()
+            files = []
+            for root, dirs, fs in os.walk(carpeta):
+                dirs.sort(key=str.lower)
+                files += [os.path.join(root, f) for f in sorted(fs, key=str.lower) if f.lower().endswith(PLAYABLE)]
+                if len(files) > 5000:
+                    break
+            if ruta not in files:
+                files.insert(0, ruta)
+            json_response(self, {"carpeta": carpeta, "pistas": player_files(files), "inicio": files.index(ruta)})
         elif p == "/api/pl_archivo":
             try:
                 ruta = pick_file("Reproducir archivo", CFG.get("ultima_carpeta_pl") or CFG["carpeta_descargas"])

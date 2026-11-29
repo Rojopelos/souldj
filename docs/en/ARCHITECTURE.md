@@ -158,7 +158,7 @@ writes one CSV per playlist with the `Folder` column.
 
 ## Folder and file player
 
-`/api/pl_carpeta` and `/api/pl_archivo` open a native picker (`pick_folder`/`pick_file`: AppleScript on macOS,
+`/api/pl_abrir` (📂 button: pick a track and its folder's audio files are loaded, starting with it), `/api/pl_carpeta` and `/api/pl_archivo` open a native picker (`pick_folder`/`pick_file`: AppleScript on macOS,
 `zenity`/`kdialog` on Linux, tkinter on Windows), store the paths in `EXT_FILES` and return ids `x0, x1…`, served by
 `/audio/x<n>` with `Range` support. The UI switches to "external" mode and ⏮/⏭ walk that list.
 
@@ -237,7 +237,7 @@ Every route returns JSON. `POST` routes take JSON.
 | POST | `/api/importar_texto` | `{texto, nombre}` text or CSV → list |
 | POST | `/api/importar_spotify` | `{url, nombre}` playlist or album through the Spotify API |
 | POST | `/api/pdf_analizar`, `/api/pdf_crear` | Read a playlist PDF and create its lists |
-| POST | `/api/pl_carpeta`, `/api/pl_archivo` | Pick a folder or file for the player |
+| POST | `/api/pl_abrir`, `/api/pl_carpeta`, `/api/pl_archivo` | Pick music from your computer for the player |
 | POST | `/api/ver_lista` | `{archivo}` list preview |
 | POST | `/api/peticion`, `/api/borrar_peticion` | Create (validated) or delete an AI request |
 | POST | `/api/ia_instalar_skill` | Copies the skill to `~/.claude/skills` |

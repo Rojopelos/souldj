@@ -31,6 +31,14 @@
   .sp, .bar.sp { margin:0 0 14px; }
   .resume { display:none; align-items:center; gap:10px; border-color:var(--warn); margin:0 0 14px; padding:12px 16px; }
   .resume b { flex:1; }
+  .iaterm { margin-top:12px; background:#05080c; border:1px solid var(--line); border-radius:8px; padding:10px 14px;
+            font:12.5px/1.65 ui-monospace, Consolas, monospace; color:#7ee787; min-height:7.2em; }
+  .iaterm div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .iaterm .paso { color:#8b95a3; padding-left:14px; }
+  .iaterm .e { color:var(--err); } .iaterm .w { color:var(--acc); }
+  button.ok-btn { background:var(--ok); border-color:var(--ok); color:#06210f; font-weight:600; }
+  button.ok-btn:disabled { background:#1f262f; border-color:var(--line); color:var(--muted); font-weight:400; cursor:not-allowed; }
+  .pctrl .pbtn { flex-shrink:0; }
   .spin { display:inline-block; width:13px; height:13px; border:2px solid #2a3542; border-top-color:var(--acc); border-radius:50%;
           animation:giro .8s linear infinite; vertical-align:-2px; margin-right:6px; }
   @keyframes giro { to { transform:rotate(360deg); } }
@@ -204,24 +212,6 @@
 
   <!-- IA -->
   <div class="sub" id="o_ia">
-  <div class="card">
-    <h2>🤖 ¿Qué quieres buscar?</h2>
-    <div class="grid">
-      <div><label>Estilo / tipo de música</label><input type="text" id="g_estilo" placeholder="p. ej. música comercial latina, tech house..."></div>
-      <div><label>Año inicial</label><input type="number" id="g_desde" value="2022"></div>
-      <div><label>Año final</label><input type="number" id="g_hasta" value="2026"></div>
-      <div><label>Resultados por año</label><input type="number" id="g_por" value="20" min="1" max="100"></div>
-    </div>
-    <div class="grid" style="margin-top:10px">
-      <div><label>Ejemplo 1</label><input type="text" id="g_e1" placeholder="p. ej. un artista"></div>
-      <div><label>Ejemplo 2</label><input type="text" id="g_e2" placeholder="otro artista o tema"></div>
-      <div><label>Ejemplo 3</label><input type="text" id="g_e3" placeholder="otro más (opcional)"></div>
-      <div><label>Nombre de la lista (opcional)</label><input type="text" id="g_nombre" placeholder="se genera solo"></div>
-    </div>
-    <div style="margin-top:10px"><label>Notas (opcional)</label><textarea id="g_notas" rows="2" placeholder="p. ej. solo España, sin temas en inglés, incluir remixes conocidos..."></textarea></div>
-    <div class="bar"><button class="primary" id="g_btn" onclick="crearPeticion()">Crear petición</button><span id="g_total" class="muted"></span><span id="g_msg" class="muted"></span></div>
-    <p class="muted">Al crearla, pulsa <b>⚡ Generar con Claude</b> en la lista de peticiones: Claude Code investiga los éxitos y deja la lista en <code>listas</code>. También puedes abrir Claude y escribir <code>/souldj-listas</code>.</p>
-  </div>
   <div class="card" id="ia_card">
     <h2>Estado de la IA (Claude Code)</h2>
     <div id="ia_checks" class="muted">Comprobando…</div>
@@ -236,12 +226,35 @@
         <li>Instala Claude Code: abre <b>PowerShell</b> y ejecuta <code>irm https://claude.ai/install.ps1 | iex</code></li>
         <li>Abre una terminal nueva, escribe <code>claude</code> e inicia sesión con tu cuenta de Claude (Pro o Max) la primera vez.</li>
         <li>Pulsa <b>Instalar skill</b> aquí arriba (copia la skill <code>souldj-listas</code> a <code>%USERPROFILE%\.claude\skills</code>).</li>
-        <li>Pulsa <b>↻ Comprobar</b>. Con todo en verde, el botón ⚡ de cada petición genera la lista solo.</li>
+        <li>Pulsa <b>↻ Comprobar</b>. Con todo en verde se activa <b>✨ Generar lista</b>.</li>
       </ol>
       <p class="muted">El instalador de SoulDJ hace estos pasos por ti si marcas las casillas de Claude Code y de la skill.</p>
     </details>
   </div>
-  <div class="card"><h2>Peticiones</h2><div class="reqlist" id="reqlist"><span class="muted">—</span></div></div>
+  <div class="card">
+    <h2>🤖 ¿Qué lista quieres?</h2>
+    <div class="grid">
+      <div><label>Estilo / tipo de música</label><input type="text" id="g_estilo" placeholder="p. ej. música comercial latina, tech house..."></div>
+      <div><label>Año inicial</label><input type="number" id="g_desde" value="2022"></div>
+      <div><label>Año final</label><input type="number" id="g_hasta" value="2026"></div>
+      <div><label>Resultados por año</label><input type="number" id="g_por" value="20" min="1" max="100"></div>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <div><label>Ejemplo 1</label><input type="text" id="g_e1" placeholder="p. ej. un artista"></div>
+      <div><label>Ejemplo 2</label><input type="text" id="g_e2" placeholder="otro artista o tema"></div>
+      <div><label>Ejemplo 3</label><input type="text" id="g_e3" placeholder="otro más (opcional)"></div>
+      <div><label>Nombre de la lista (opcional)</label><input type="text" id="g_nombre" placeholder="se genera solo"></div>
+    </div>
+    <div style="margin-top:10px"><label>Notas para Claude</label><textarea id="g_notas" rows="2">Usa los tops y listas de éxitos oficiales del estilo para cada año (Beatport, Billboard, PROMUSICAE, 1001Tracklists…), ordenados por popularidad.</textarea></div>
+    <div class="bar" style="margin-top:12px">
+      <button class="primary" id="g_btn" onclick="generarLista()">✨ Generar lista</button>
+      <span id="g_total" class="muted"></span><span id="g_why" class="muted"></span>
+      <span style="flex:1"></span>
+      <button class="ok-btn" id="g_add" disabled onclick="anadirListaGenerada()" title="Se activa cuando la lista está creada">➕ Añadir a descargas</button>
+    </div>
+    <div class="iaterm" id="g_log"><div class="muted">Rellena el formulario y pulsa ✨ Generar lista. Claude Code buscará los éxitos de cada año y creará la lista; tarda unos minutos.</div></div>
+    <details id="g_hist" style="margin-top:12px"><summary class="muted" style="cursor:pointer">Listas generadas anteriormente</summary><div class="reqlist" id="reqlist"><span class="muted">—</span></div></details>
+  </div>
   </div>
 
   <!-- PLAYLIST -->
@@ -363,8 +376,7 @@
       <button class="pbtn" title="Anterior" onclick="plPrev()">⏮</button>
       <button class="pbtn main" title="Play / Pausa" id="pl_play" onclick="plToggle()">▶</button>
       <button class="pbtn" title="Siguiente" onclick="plNext()">⏭</button>
-      <button class="small" onclick="plCarpeta()" title="Elige una carpeta y reproduce sus temas desde el primero">📂 Reproducir carpeta</button>
-      <button class="small" onclick="plArchivo()" title="Elige un archivo de audio concreto">🎵 Reproducir archivo</button>
+      <button class="pbtn" onclick="plAbrir()" title="Abrir música de tu equipo: elige un tema y se reproduce junto con el resto de su carpeta">📂</button>
       <span style="flex:1"></span>
       <span class="muted">🔊</span><input type="range" class="vol" id="pl_vol" min="0" max="1" step="0.01" value="0.9">
     </div>
@@ -523,8 +535,10 @@ function validarForm(){
     let m = $(id+"_err"); if (!m){ m = document.createElement("div"); m.id = id+"_err"; m.className = "err"; el.after(m); }
     m.textContent = errs[id] || "";
   }
-  const ok = !Object.keys(errs).length;
-  $("g_btn").disabled = !ok; $("g_btn").style.opacity = ok ? 1 : .5;
+  const ok = !Object.keys(errs).length, busy = GEN.estado === "generando" || GEN.estado === "creando";
+  const can = ok && IA.ok && !busy;
+  $("g_btn").disabled = !can; $("g_btn").style.opacity = can ? 1 : .5;
+  $("g_why").textContent = busy ? "" : (!IA.ok ? "· Completa el estado de la IA (arriba) para poder generar" : "");
   if (ok){ const n=(h-d+1)*p; $("g_total").textContent = `${h-d+1} ${h-d+1===1?"año":"años"} × ${p} = ${n} temas`; } else $("g_total").textContent = "";
   return ok;
 }
@@ -546,8 +560,9 @@ async function iaComprobar(forzar){
   $("ia_btn_skill").style.display = (!s.skill && s.skill_incluida) ? "" : "none";
   $("ia_ruta_box").style.display = s.claude ? "none" : "";
   if (!s.claude && s.buscado) $("ia_buscado").textContent = "He buscado en: " + s.buscado.join(" · ");
-  IA.ok = s.claude && s.skill;
+  IA.ok = s.claude && s.skill && s.sesion;
   $("ia_help").open = !IA.ok;
+  validarForm();
   cargarPeticiones();
   return s;
 }
@@ -654,13 +669,12 @@ async function claudeLoginComprobar(){
 async function iaGuardarRuta(){ const r = await api("/api/config",{claude_exe:$("ia_ruta").value.trim()}); $("ia_msg").innerHTML = r.error?`<span class="err">${esc(r.error)}</span>`:""; iaComprobar(); }
 async function iaInstalarSkill(){ const r = await api("/api/ia_instalar_skill",{}); $("ia_msg").innerHTML = r.error?`<span class="err">${esc(r.error)}</span>`:'<span class="ok">Skill instalada ✔</span>'; iaComprobar(); }
 async function iaGenerar(f){
-  const r = await api("/api/ia_generar",{fichero:f});
-  if (r.login) return mostrarClaudeLogin(f);
-  if (r.error) $("g_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`;
-  cargarPeticiones();
+  if (GEN.fichero === f) return lanzarGeneracion();
+  const r = await api("/api/peticiones"); const p = r.peticiones.find(x => x.fichero === f);
+  if (p) reintentarPeticion(f, p.archivo_lista);
 }
 async function abrirListaCreada(a){ await cargarListas(); $("lista").value = a; showTab("desc"); await cargar(); }
-setInterval(()=>{ if (document.querySelector("section#origen.on #o_ia.on")) cargarPeticiones(); }, 4000);
+setInterval(()=>{ if (document.querySelector("section#origen.on #o_ia.on") && GEN.estado !== "generando") cargarPeticiones(); }, 8000);
 // ---- cuenta Soulseek
 async function abrirCuenta(forzar){
   const c = await api("/api/cuenta");
@@ -690,26 +704,96 @@ async function probarCuenta(){
   actualizarBtnCuenta();
 }
 async function actualizarBtnCuenta(){ const c = await api("/api/cuenta"); $("btn_cuenta").textContent = c.configurada ? "👤 " + c.usuario : "👤 Conectar Soulseek"; return c; }
+async function reintentarPeticion(f, a){
+  if (GEN.estado === "generando") return;
+  Object.assign(GEN, {fichero:f, archivo:a, nombre:a.replace(/\.csv$/i,""), pasos:[], error:"", login:false, temas:null, coste:null});
+  $("g_add").disabled = true; window.scrollTo({top:0, behavior:"smooth"});
+  await lanzarGeneracion();
+}
 async function borrarPeticion(f){ await api("/api/borrar_peticion",{fichero:f}); cargarPeticiones(); }
-async function crearPeticion(){
+// --- generar lista con IA: petición + Claude Code en un solo paso, con registro
+const GEN = { fichero:null, archivo:null, nombre:"", inicio:0, timer:null, estado:null, temas:null, coste:null, pasos:[], error:"", login:false };
+function genLog(){
+  const L = [], dots = ".".repeat(1 + Math.floor(Date.now()/450) % 6).padEnd(6, " ");
+  const seg = GEN.inicio ? Math.round(((GEN.fin||Date.now()) - GEN.inicio)/1000) : 0;
+  const mmss = `${Math.floor(seg/60)}:${String(seg%60).padStart(2,"0")}`;
+  if (!GEN.estado) return;
+  L.push(`<div>✔ Petición creada: ${esc(GEN.nombre)}</div>`);
+  if (GEN.estado === "creando") L.splice(0, 1, `<div class="w">› Creando petición${dots}</div>`);
+  if (GEN.estado === "generando") {
+    L.push(`<div class="w">› Generando lista con Claude${dots} ${mmss}</div>`);
+    (GEN.pasos.length ? GEN.pasos.slice(-3) : ["Leyendo la petición y preparando la búsqueda"]).forEach(p => L.push(`<div class="paso">· ${esc(p)}</div>`));
+  }
+  if (GEN.estado === "hecha") {
+    L.push(`<div>✔ Lista generada en ${mmss}${GEN.coste?` · ~$${(+GEN.coste).toFixed(2)}`:""}</div>`);
+    L.push(`<div>✔ ${esc(GEN.archivo)}${GEN.temas?` · ${GEN.temas} temas`:""}</div>`);
+    L.push(`<div class="w">› Lista lista: pulsa ➕ Añadir a descargas</div>`);
+  }
+  if (GEN.estado === "error") {
+    L.push(`<div class="e">✖ ${GEN.login ? "Claude Code no tiene la sesión iniciada" : "No se pudo generar la lista"}</div>`);
+    if (GEN.error) L.push(`<div class="e">${esc(GEN.error.split("\n").filter(Boolean).slice(-2).join(" · ")).slice(0,240)}</div>`);
+  }
+  $("g_log").innerHTML = L.join("");
+}
+async function generarLista(){
+  if (!validarForm() || !IA.ok || (GEN.estado === "generando" || GEN.estado === "creando")) return;
   const b = {estilo:$("g_estilo").value, desde:+$("g_desde").value, hasta:+$("g_hasta").value, por_ano:+$("g_por").value,
              ejemplos:[$("g_e1").value,$("g_e2").value,$("g_e3").value].filter(x=>x.trim()), nombre:$("g_nombre").value, notas:$("g_notas").value};
-  if (!validarForm()) return;
+  Object.assign(GEN, {estado:"creando", inicio:0, fin:0, pasos:[], error:"", login:false, temas:null, coste:null});
+  $("g_add").disabled = true; validarForm(); genLog();
   const r = await api("/api/peticion", b);
-  if (r.error){ $("g_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
-  $("g_msg").innerHTML = `Petición creada. Ahora dile a Claude: <b>"genera la petición"</b> → creará <code>${esc(r.archivo)}</code>`;
-  cargarPeticiones();
+  if (r.error) { Object.assign(GEN, {estado:"error", error:r.error}); genLog(); validarForm(); return; }
+  Object.assign(GEN, {fichero:r.fichero, archivo:r.archivo, nombre:r.archivo.replace(/\.csv$/i,"")});
+  await lanzarGeneracion();
 }
+async function lanzarGeneracion(){
+  const g = await api("/api/ia_generar", {fichero:GEN.fichero});
+  if (g.login) { Object.assign(GEN, {estado:"error", login:true}); genLog(); validarForm(); return mostrarClaudeLogin(GEN.fichero); }
+  if (g.error) { Object.assign(GEN, {estado:"error", error:g.error}); genLog(); validarForm(); return; }
+  Object.assign(GEN, {estado:"generando", inicio:Date.now(), fin:0});
+  seguirGeneracion();
+}
+function seguirGeneracion(){
+  clearInterval(GEN.timer);
+  GEN.timer = setInterval(genLog, 450);
+  const poll = async () => {
+    if (GEN.estado !== "generando") return;
+    const r = await api("/api/peticiones").catch(() => null);
+    const p = r && r.peticiones.find(x => x.fichero === GEN.fichero);
+    if (p && p.ia) {
+      GEN.pasos = p.ia.pasos || GEN.pasos;
+      if (p.ia.estado !== "generando") {
+        Object.assign(GEN, {estado:p.ia.estado, temas:p.ia.temas, coste:p.ia.coste, error:p.ia.salida||"", login:!!p.ia.login, fin:Date.now()});
+        clearInterval(GEN.timer); genLog(); validarForm(); pintarPeticiones(r.peticiones);
+        $("g_add").disabled = GEN.estado !== "hecha";
+        if (GEN.login) mostrarClaudeLogin(GEN.fichero);
+        return;
+      }
+    }
+    setTimeout(poll, 2500);
+  };
+  poll();
+}
+async function anadirListaGenerada(){ if (GEN.archivo) abrirListaCreada(GEN.archivo); }
 const LOGIN_VISTO = new Set();
 async function cargarPeticiones(){
   const r = await api("/api/peticiones");
-  r.peticiones.forEach(p => { if (p.ia && p.ia.login && !LOGIN_VISTO.has(p.fichero)) { LOGIN_VISTO.add(p.fichero); mostrarClaudeLogin(p.fichero); } });
-  $("reqlist").innerHTML = r.peticiones.map(p=>`<div>${p.hecha?'<span class="ok">✔ lista creada</span>':(p.ia&&p.ia.estado==="generando"?`<span class="pill s-buscando">generando… ${p.ia.segundos}s</span>`:'<span class="pill">pendiente</span>')}
+  // si al abrir hay una lista generándose, se retoma su registro
+  const gen = r.peticiones.find(p => p.ia && p.ia.estado === "generando");
+  if (gen && GEN.estado !== "generando") {
+    Object.assign(GEN, {fichero:gen.fichero, archivo:gen.archivo_lista, nombre:gen.archivo_lista.replace(/\.csv$/i,""), estado:"generando",
+                        inicio:Date.now() - (gen.ia.segundos||0)*1000, fin:0, pasos:gen.ia.pasos||[]});
+    validarForm(); seguirGeneracion();
+  }
+  pintarPeticiones(r.peticiones);
+}
+function pintarPeticiones(lista){
+  $("reqlist").innerHTML = lista.map(p=>`<div>${p.hecha?'<span class="ok">✔ lista creada</span>':(p.ia&&p.ia.estado==="generando"?`<span class="pill s-buscando">generando… ${p.ia.segundos}s</span>`:'<span class="pill">sin generar</span>')}
      <b>${esc(p.estilo)}</b> · ${p.desde}–${p.hasta} · ${p.por_ano}/año · ejemplos: ${esc((p.ejemplos||[]).join(", "))}
      <span class="muted"> → ${esc(p.archivo_lista)} · ${esc(p.creada)}</span>
-     ${p.hecha?`<button class="small" onclick="abrirListaCreada('${esc(p.archivo_lista)}')">Abrir en Descargas →</button>`:
-       (p.ia&&p.ia.estado==="generando"?"":`<button class="small primary" ${IA.ok?"":"disabled title='Configura Claude Code abajo'"} onclick="iaGenerar('${esc(p.fichero)}')">⚡ Generar con Claude</button>
-        <button class="small" title="Borrar petición" onclick="borrarPeticion('${esc(p.fichero)}')">🗑</button>`)}
+     ${p.hecha?`<button class="small ok-btn" onclick="abrirListaCreada('${esc(p.archivo_lista)}')">➕ Añadir a descargas</button>`:
+       (p.ia&&p.ia.estado==="generando"?"":`<button class="small" ${IA.ok?"":"disabled title='Configura Claude Code arriba'"} onclick="reintentarPeticion('${esc(p.fichero)}','${esc(p.archivo_lista)}')">✨ Generar</button>`)}
+        <button class="small" title="Borrar petición" onclick="borrarPeticion('${esc(p.fichero)}')">🗑</button>
      ${p.ia&&p.ia.estado==="error"?(p.ia.login?`<div class="err">Claude: no has iniciado sesión · <a href="#" onclick="mostrarClaudeLogin('${esc(p.fichero)}');return false">Iniciar sesión</a></div>`:`<div class="err">Claude: ${esc(p.ia.salida).slice(0,300)}</div>`):""}
      ${p.ia&&p.ia.estado==="hecha"&&p.ia.salida?`<details><summary class="muted" style="cursor:pointer">Resumen de Claude${p.ia.coste?` · ~$${(+p.ia.coste).toFixed(2)}`:""}</summary><div class="muted" style="white-space:pre-wrap">${esc(p.ia.salida)}</div></details>`:""}</div>`).join("") || '<span class="muted">Aún no hay peticiones.</span>';
 }
@@ -846,6 +930,15 @@ function plPlayExt(i){
   $("pl_t1").textContent = t.nombre;
   $("pl_t2").textContent = `📂 ${PL.extName || t.carpeta}${PL.ext.length>1?` · ${i+1}/${PL.ext.length}`:""}${t.ext?" · "+t.ext:""}`;
   render();
+}
+async function plAbrir(){
+  const prev = $("pl_t2").textContent;
+  $("pl_t2").textContent = "Elige un tema en la ventana que se ha abierto…";
+  const r = await api("/api/pl_abrir", {});
+  if (r.error) { $("pl_t2").textContent = r.error; return; }
+  if (r.cancelado) { $("pl_t2").textContent = prev; return; }
+  PL.ext = r.pistas; PL.extName = r.carpeta.split(/[\\/]/).filter(Boolean).pop();
+  plPlayExt(r.inicio || 0);
 }
 async function plCarpeta(){
   $("pl_t2").textContent = "Elige la carpeta en la ventana que se ha abierto…";

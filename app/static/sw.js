@@ -12,7 +12,7 @@ location.href = "souldj://iniciar";
 const t = setInterval(async () => {
   n++;
   try { const r = await fetch("/api/info", {cache:"no-store"}); if (r.ok) { clearInterval(t); location.reload(); return; } } catch(e) {}
-  if (n === 8) { document.getElementById("m").textContent = "Si Chrome te pregunta, permite abrir SoulDJ. Si no arranca, ábrelo con iniciar_app.bat."; document.getElementById("b").style.display = ""; }
+  if (n === 8) { document.getElementById("m").textContent = "Si Chrome te pregunta, permite abrir SoulDJ. Si no arranca, ábrelo desde el menú Inicio."; document.getElementById("b").style.display = ""; }
 }, 1500);
 </script>`;
 self.addEventListener("install", () => self.skipWaiting());

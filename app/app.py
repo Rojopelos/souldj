@@ -12,7 +12,7 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,
@@ -24,8 +24,20 @@ APP_INFO = {
     "donar_url": "https://buymeacoffee.com/rojopelos",
     "donar_importe": 10,
 }
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-BASE_DIR = os.path.dirname(APP_DIR)  # C:\SOULSEEK
+FROZEN = getattr(sys, "frozen", False)   # True en SoulDJ.exe (PyInstaller)
+if FROZEN:
+    # Instalado: SoulDJ.exe está en la carpeta de instalación; los datos van en <instalación>\app (misma
+    # estructura que la versión de código) y la interfaz, iconos y skill vienen dentro del ejecutable.
+    BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    APP_DIR = os.path.join(BASE_DIR, "app")
+    RES_DIR = getattr(sys, "_MEIPASS", BASE_DIR)
+else:
+    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+    BASE_DIR = os.path.dirname(APP_DIR)  # C:\SOULSEEK
+    RES_DIR = APP_DIR
+os.makedirs(APP_DIR, exist_ok=True)
+if FROZEN:
+    os.environ.setdefault("NUMBA_CACHE_DIR", os.path.join(APP_DIR, "tmp", "numba"))
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_DIR = os.path.join(APP_DIR, "logs")
 TMP_DIR = os.path.join(APP_DIR, "tmp")
@@ -37,7 +49,7 @@ LOSSLESS = {".flac", ".wav", ".aiff", ".aif", ".alac"}
 
 DEFAULT_CONFIG = {
     "sockseek": os.path.join(BASE_DIR, "sockseek.exe"),
-    "carpeta_descargas": os.path.join(BASE_DIR, "Descargas Auto"),
+    "carpeta_descargas": os.path.join(os.path.expanduser("~"), "Music", "SoulDJ") if FROZEN else os.path.join(BASE_DIR, "Descargas Auto"),
     "puerto_soulseek": 50001,
     "puerto_web": 8765,
     "bitrate_minimo": 320,
@@ -1098,7 +1110,8 @@ def analysis_libs():
             ANALYSIS["ok"] = True
         except Exception as e:
             ANALYSIS["ok"] = False
-            ANALYSIS["error"] = "Falta instalar librosa/mutagen (se instalan solos al abrir con iniciar_app.bat): %s" % e
+            ANALYSIS["error"] = ("No se pudo cargar el análisis de audio: %s" % e) if FROZEN else \
+                ("Falta instalar librosa/mutagen: pip install -r requirements.txt (%s)" % e)
     return ANALYSIS["ok"]
 
 
@@ -1276,7 +1289,7 @@ threading.Thread(target=analysis_worker, daemon=True).start()
 # ----------------------------------------------------------------- IA: Claude Code + skill souldj-listas
 
 SKILL_NAME = "souldj-listas"
-SKILL_BUNDLED = os.path.join(BASE_DIR, "skill", SKILL_NAME)
+SKILL_BUNDLED = os.path.join(RES_DIR, "skill", SKILL_NAME) if FROZEN else os.path.join(BASE_DIR, "skill", SKILL_NAME)
 SKILL_INSTALLED = os.path.join(os.path.expanduser("~"), ".claude", "skills", SKILL_NAME)
 IA_JOBS = {}   # fichero de petición -> {"estado", "salida", "inicio", "fin", "coste"}
 
@@ -1633,7 +1646,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_static(self, p):
         name = os.path.basename(p)
-        path = os.path.join(APP_DIR, "static", name)
+        path = os.path.join(RES_DIR, "static", name)
         types = {".png": "image/png", ".js": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json"}
         if not os.path.isfile(path):
             self.send_response(404); self.end_headers(); return
@@ -1656,7 +1669,7 @@ class Handler(BaseHTTPRequestHandler):
         if p in ("/sw.js", "/manifest.webmanifest") or p.startswith("/static/"):
             return self.send_static(p)
         if p == "/":
-            with open(os.path.join(APP_DIR, "index.html"), "rb") as f:
+            with open(os.path.join(RES_DIR, "index.html"), "rb") as f:
                 data = f.read()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -2153,11 +2166,14 @@ def register_protocol():
         return
     try:
         import winreg
-        exe = sys.executable
-        w = os.path.join(os.path.dirname(exe), "pythonw.exe")
-        if os.path.isfile(w):
-            exe = w
-        cmd = '"%s" "%s" "%%1"' % (exe, os.path.abspath(__file__))
+        if FROZEN:
+            cmd = '"%s" "%%1"' % sys.executable
+        else:
+            exe = sys.executable
+            w = os.path.join(os.path.dirname(exe), "pythonw.exe")
+            if os.path.isfile(w):
+                exe = w
+            cmd = '"%s" "%s" "%%1"' % (exe, os.path.abspath(__file__))
         base = r"Software\Classes\souldj"
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as k:
             winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:SoulDJ")
@@ -2211,8 +2227,34 @@ def watchdog():
             watchdog.visto = True
 
 
+def selftest():
+    """Comprobación del ejecutable (la usa la compilación automática): carga todo y analiza un audio de prueba."""
+    out = {"version": APP_VERSION, "frozen": FROZEN, "index": os.path.isfile(os.path.join(RES_DIR, "index.html")),
+           "skill": os.path.isfile(os.path.join(SKILL_BUNDLED, "SKILL.md"))}
+    try:
+        import numpy as np, soundfile as sf
+        sr = 22050
+        y = np.zeros(sr * 12, dtype="float32")
+        for i in range(0, len(y), int(sr * 60 / 124)):      # clics a 124 BPM
+            y[i:i + 400] = np.hanning(400) * 0.9
+        tone = 0.2 * np.sin(2 * np.pi * 220 * np.arange(len(y)) / sr).astype("float32")   # La
+        path = os.path.join(TMP_DIR, "selftest.wav")
+        sf.write(path, y + tone, sr)
+        out["analisis"] = analyze_audio(path)
+        import mutagen  # noqa
+        out["ok"] = bool(out["index"] and out["skill"] and out["analisis"].get("bpm"))
+    except Exception as e:
+        out["error"] = repr(e)
+        out["ok"] = False
+    with open(os.path.join(BASE_DIR, "selftest.json"), "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1, default=str)
+    os._exit(0 if out["ok"] else 1)
+
+
 def main():
     fix_std_streams()
+    if "--selftest" in sys.argv:
+        selftest()
     from_protocol = any(str(x).lower().startswith("souldj:") for x in sys.argv[1:])
     port = CFG["puerto_web"]
     url = "http://127.0.0.1:%d/" % port

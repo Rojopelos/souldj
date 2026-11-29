@@ -17,36 +17,48 @@ Debajo usa [Sockseek](https://github.com/fiso64/sockseek) como motor de Soulseek
 
 ---
 
-## Instalación rápida
+## Instalación
 
-1. Descarga **[instalar.bat](https://raw.githubusercontent.com/Rojopelos/souldj/main/instalar.bat)**
-   (botón derecho → *Guardar enlace como…*) y ábrelo.
-   También puedes ejecutarlo en PowerShell:
-   ```powershell
-   irm https://raw.githubusercontent.com/Rojopelos/souldj/main/installer/instalar.ps1 | iex
-   ```
-2. En la ventana del instalador, marca lo que quieras instalar: la app, Sockseek, Python, las librerías de análisis,
-   Claude Code, la skill de IA y el acceso directo. Escribe también tu cuenta de Soulseek y pulsa **Instalar**.
-3. Abre **SoulDJ** desde el acceso directo del escritorio. Si no pusiste la cuenta de Soulseek en el instalador,
-   la app te la pedirá al arrancar, y puede generarte un usuario y una contraseña nuevos.
+1. Descarga **[SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe)**
+   (siempre la última versión, desde [Releases](https://github.com/Rojopelos/souldj/releases)).
+2. Ábrelo y sigue el asistente. No necesita Python ni permisos de administrador: SoulDJ ya incluye Sockseek y el
+   análisis de BPM/tono. Opcionalmente instala la skill de IA y Claude Code.
+3. Abre **SoulDJ** desde el menú Inicio o el escritorio. La primera vez te pedirá tu cuenta de Soulseek (o te genera
+   una nueva).
 
-Guía detallada, requisitos e instalación manual: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
+Si Windows muestra SmartScreen («Windows protegió su PC»), pulsa *Más información → Ejecutar de todas formas*: el
+instalador no está firmado con un certificado de pago.
+
+Guía detallada, actualización y ejecución desde el código: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
+
+## Capturas
+
+![Área de descargas: lista con progreso, BPM y tono, valoración y reproductor](docs/img/descargas.png)
+
+| | |
+| --- | --- |
+| ![Versiones agrupadas de cada tema](docs/img/versiones.png) | ![Generar listas de éxitos con IA](docs/img/ia.png) |
+| **Versiones agrupadas**: solo las distintas, con fuentes, calidad y descarga en un clic | **IA**: estilo, años y ejemplos; Claude Code investiga y crea la lista |
+| ![Importar playlists con un marcador](docs/img/playlist.png) | ![Búsqueda manual](docs/img/manual.png) |
+| **Playlists** de 9 servicios con un marcador, sin API | **Búsqueda manual** de temas sueltos |
+| ![Información de la aplicación](docs/img/info.png) | ![Donaciones](docs/img/donar.png) |
+| **Información**: versión, autoría y contacto | **Apoya el proyecto** con un café |
 
 ## Qué puedes hacer
 
 | Pantalla | Qué hace |
 | --- | --- |
-| **1 · Origen → 🤖 IA** | Indicas estilo, años, temas por año y ejemplos, y Claude investiga los éxitos y crea la lista. |
-| **1 · Origen → 🎧 Playlist** | Un marcador del navegador lee la playlist abierta en **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport o Billboard**, sin API ni cuenta premium. |
-| **1 · Origen → 🔎 Búsqueda manual** | Buscas un tema suelto y eliges la versión. |
-| **1 · Origen → 📋 Pegar lista / CSV** | Pegas texto `Artista - Título` o cargas un CSV (Exportify, TuneMyMusic, Soundiiz…). |
-| **2 · Descargas** | Descargas en paralelo con barra de progreso, versiones agrupadas, reintentos, reproductor integrado, BPM, tono y estrellas. |
+| **Origen → 🤖 IA** | Indicas estilo, años, temas por año y ejemplos, y Claude investiga los éxitos y crea la lista. |
+| **Origen → 🎧 Playlist** | Un marcador del navegador lee la playlist abierta en **Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport o Billboard**, sin API ni cuenta premium. |
+| **Origen → 🔎 Búsqueda manual** | Buscas un tema suelto y eliges la versión. |
+| **Origen → 📋 Pegar lista / CSV** | Pegas texto `Artista - Título` o cargas un CSV (Exportify, TuneMyMusic, Soundiiz…). |
+| **Área de descargas** | Varias listas a la vez, descargas en paralelo con barra de progreso, versiones agrupadas, reintentos, reproductor integrado, BPM, tono y estrellas. |
 
 Manual de uso completo: **[docs/USO.md](docs/USO.md)**.
 
 ## Documentación
 
-- [docs/INSTALACION.md](docs/INSTALACION.md): requisitos, instalador, instalación manual, actualización y desinstalación.
+- [docs/INSTALACION.md](docs/INSTALACION.md): requisitos, instalador, actualización, desinstalación y ejecución desde el código.
 - [docs/USO.md](docs/USO.md): guía de cada pantalla, opciones y preguntas frecuentes.
 - [docs/IA.md](docs/IA.md): cómo funciona la generación de listas con Claude Code y la skill `souldj-listas`.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): documentación técnica (componentes, flujo, API HTTP, ficheros, algoritmos).
@@ -54,13 +66,12 @@ Manual de uso completo: **[docs/USO.md](docs/USO.md)**.
 ## Estructura del repositorio
 
 ```
-app/            Aplicación (servidor Python + interfaz web en un solo HTML)
+app/            Aplicación (servidor Python + interfaz web en un solo HTML, iconos y manifiesto)
 skill/          Skill de Claude Code "souldj-listas" (generación de listas con IA)
-installer/      Instalador para Windows (PowerShell con interfaz gráfica)
+packaging/      Script del instalador (Inno Setup)
+.github/        Compilación automática de SoulDJ.exe y SoulDJ-Setup.exe (GitHub Actions)
 ejemplos/       Listas de ejemplo (top 20 latino y electrónica 2022-2026)
-docs/           Documentación
-instalar.bat    Lanzador del instalador (descarga la última versión desde GitHub)
-iniciar_app.bat Arranca SoulDJ (instala las librerías de análisis la primera vez)
+docs/           Documentación y capturas
 ```
 
 ## Uso responsable
@@ -71,7 +82,7 @@ si un tema te gusta, cómpralo o escúchalo en las plataformas oficiales.
 
 ## Autoría, contacto y donaciones
 
-**SoulDJ 1.1.0** · creado por **Just a DJ**.
+**SoulDJ 1.2.0** · creado por **Just a DJ**.
 
 - Contacto: [just.a.dj@gmail.com](mailto:just.a.dj@gmail.com)
 - Errores e ideas: [incidencias de GitHub](https://github.com/Rojopelos/souldj/issues)

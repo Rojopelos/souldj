@@ -1,11 +1,11 @@
 # Manual de uso
 
-Abre SoulDJ con el acceso directo «Iniciar SoulDJ», con la aplicación instalada o con `iniciar_app.bat`. SoulDJ funciona
+Abre SoulDJ desde el menú Inicio, el acceso directo del escritorio o la aplicación instalada en Chrome. SoulDJ funciona
 sin ventana negra y abre la interfaz en una ventana de aplicación maximizada (Chrome o Edge en modo `--app`, sin
 pestañas ni barra de direcciones). Si no tienes Chrome ni Edge, se abre en tu navegador normal; también puedes entrar
 en `http://127.0.0.1:8765`.
 
-**Salir.** Usa el botón **⏻ Salir** de la cabecera, o cierra la ventana: SoulDJ guarda el estado, para las descargas y se
+**Salir.** Cierra la ventana con la X: SoulDJ guarda el estado, para las descargas y se
 cierra solo unos segundos después (si hay descargas en marcha, la ventana te pide confirmación). Lo que estuviera en
 cola se puede continuar la próxima vez. Si abres SoulDJ cuando ya está en marcha, solo se abre su ventana. Para volver a la pestaña normal, pon `"ventana_app": false` en `app/config.json`.
 

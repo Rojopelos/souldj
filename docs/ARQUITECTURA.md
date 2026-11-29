@@ -210,11 +210,21 @@ Cabecera: `Year,Artist,Title,Genre`. También se aceptan `Artista/Título/Tema/A
 Términos de búsqueda por defecto (`search_terms`): primer artista y título sin paréntesis, más las palabras del
 remezclador si la lista pide una versión concreta.
 
-## Instalador
+## Ejecutable e instalador
 
-`installer/instalar.ps1` es un script de PowerShell 5.1 con interfaz WinForms. Cada casilla es una función
-`Step-*` independiente: `Step-App` (zip de la rama `main`; solo sobrescribe código), `Step-Sockseek` (API de GitHub
-→ asset Windows x64), `Step-Python` (winget `Python.Python.3.12`), `Step-Libs` (pip `--user`), `Step-Claude`
-(instalador oficial), `Step-Skill` (copia a `%USERPROFILE%\.claude\skills`) y `Step-Desktop` (acceso directo con
-WScript.Shell). `instalar.bat` lo lanza con `-STA -ExecutionPolicy Bypass`, usando la copia local si existe o
-descargándolo de GitHub si no.
+- **SoulDJ.exe** se compila con PyInstaller (`--windowed --onedir`). Con `sys.frozen`, `app.py` usa la carpeta del
+  ejecutable como `BASE_DIR`, guarda los datos en `BASE_DIR\app` (misma estructura que la versión de código) y lee
+  `index.html`, `static/` y la skill desde `sys._MEIPASS`. `--selftest` carga todo, analiza un WAV sintético y
+  escribe `selftest.json` (código de salida 0/1); lo usa la compilación automática.
+- **SoulDJ-Setup.exe** se genera con Inno Setup (`packaging/souldj.iss`): instalación por usuario
+  (`PrivilegesRequired=lowest`) en `%LOCALAPPDATA%\Programs\SoulDJ`, incluye `sockseek.exe`, accesos directos,
+  protocolo `souldj://`, tarea opcional para copiar la skill a `~/.claude/skills` y otra para instalar Claude Code.
+- **GitHub Actions** (`.github/workflows/build.yml`) compila, prueba y publica en la release `v<APP_VERSION>`.
+
+## Arranque y cierre
+
+- Una sola instancia: si `http://127.0.0.1:<puerto>/api/info` responde, el nuevo proceso solo abre la ventana.
+- Ventana: la aplicación instalada (acceso directo con `--app-id` en el menú Inicio) o Chrome/Edge con `--app`.
+- Sin consola: con `pythonw`/SoulDJ.exe la salida va a `app/logs/souldj.log`; con `python.exe` la consola se oculta.
+- Cierre: cada ventana envía `/api/ping?id=…` cada 5 s y `/api/adios` al cerrarse (`sendBeacon`). Sin ventanas
+  abiertas durante 8 s tras un adiós (o 3 min sin latidos), SoulDJ guarda el estado, para Sockseek y termina.

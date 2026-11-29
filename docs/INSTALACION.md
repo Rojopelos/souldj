@@ -4,80 +4,88 @@
 
 | Componente | Para qué | Obligatorio |
 | --- | --- | --- |
-| Windows 10/11 | La app y el instalador están pensados para Windows | Sí |
-| [Python 3.10+](https://www.python.org/downloads/) (recomendado 3.12) | Ejecuta la app | Sí |
-| [Sockseek](https://github.com/fiso64/sockseek/releases) | Motor de búsqueda y descarga en Soulseek | Sí |
+| Windows 10/11 de 64 bits | SoulDJ.exe y el instalador | Sí |
 | Cuenta de Soulseek | Conectarse a la red (se crea sola al entrar con un usuario nuevo) | Sí |
-| Google Chrome o Edge | Interfaz y reproductor | Sí |
-| `librosa`, `mutagen`, `soundfile` (Python) | Análisis de BPM y tono, y etiquetas | No |
+| Google Chrome o Microsoft Edge | Ventana de la aplicación y reproductor | Sí |
 | [Claude Code](https://code.claude.com) con cuenta de Claude (Pro/Max) | Generar listas de éxitos con IA | No |
 
-## Opción A · Instalador (recomendado)
+Python, Sockseek y las librerías de análisis (librosa, mutagen) **van incluidos** en el instalador.
 
-1. Descarga [`instalar.bat`](https://raw.githubusercontent.com/Rojopelos/souldj/main/instalar.bat) y ábrelo con doble clic.
-   Si Windows avisa con SmartScreen, pulsa *Más información → Ejecutar de todas formas*.
-2. Se abre la ventana del instalador:
+## Instalar
 
-   | Casilla | Qué hace |
+1. Descarga **[SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe)**.
+2. Ábrelo. Si aparece SmartScreen, pulsa *Más información → Ejecutar de todas formas* (el instalador no está firmado).
+3. Elige la carpeta (por defecto `%LOCALAPPDATA%\Programs\SoulDJ`, no necesita administrador) y las opciones:
+
+   | Opción | Qué hace |
    | --- | --- |
-   | SoulDJ | Descarga la última versión del repositorio y copia `app/`, `skill/`, `docs/` e `iniciar_app.bat`. Si ya estaba instalado, solo actualiza el programa: no toca tu configuración, tus listas ni tus descargas. |
-   | Sockseek | Descarga la última versión de Windows desde las releases de `fiso64/sockseek`. |
-   | Python 3.12 | Lo instala con `winget` si no tienes Python. |
-   | Análisis de BPM y tono | `pip install --user mutagen librosa soundfile`. |
-   | Claude Code | Si no está instalado, ejecuta el instalador oficial (`irm https://claude.ai/install.ps1 \| iex`). |
-   | Skill de IA | Copia `skill/souldj-listas` a `%USERPROFILE%\.claude\skills\`. |
-   | Abrir Claude Code para iniciar sesión | Abre una terminal con `claude` para que inicies sesión la primera vez. |
-   | Acceso directo | Crea **SoulDJ** en el escritorio. |
+   | Acceso directo en el escritorio | Crea el icono **SoulDJ** (en el menú Inicio se crea siempre). |
+   | Skill de IA «souldj-listas» | La copia a `%USERPROFILE%\.claude\skills\souldj-listas` para que Claude Code pueda generar listas. |
+   | Instalar Claude Code | Ejecuta el instalador oficial (`irm https://claude.ai/install.ps1 \| iex`). Desmarcada por defecto. |
 
-3. Opcionalmente, escribe tu usuario y tu contraseña de Soulseek. Se guardan en `sockseek.conf` dentro de la
-   carpeta de instalación.
-4. Pulsa **Instalar** y sigue el registro. Al terminar, el botón pasa a **Cerrar**.
+4. Al terminar, marca **Abrir SoulDJ**. La primera vez te pide la cuenta de Soulseek; el botón 🎲 genera un usuario y
+   una contraseña nuevos.
 
-## Opción B · Instalación manual
+> ¿Ya usabas SoulDJ desde el código en `C:\SOULSEEK`? Elige esa carpeta en el instalador: SoulDJ.exe usa la misma
+> estructura (`app\config.json`, `app\estado`, `listas`, `peticiones`, `sockseek.conf`) y conserva todo.
 
-1. Crea la carpeta, por ejemplo `C:\SOULSEEK`, y copia en ella el contenido del repositorio
-   (*Code → Download ZIP*).
-2. Descarga Sockseek para Windows desde <https://github.com/fiso64/sockseek/releases> y deja `sockseek.exe`
-   en `C:\SOULSEEK`.
-3. Instala Python 3.12 desde python.org y marca **Add python.exe to PATH**.
-4. Ejecuta `iniciar_app.bat`. La primera vez instala las librerías de análisis y abre la app en
-   `http://127.0.0.1:8765`.
-5. Escribe tu cuenta de Soulseek en la pantalla de inicio. También puedes crear `sockseek.conf` a mano:
-   ```
-   username = tu-usuario
-   password = tu-contraseña
-   ```
-6. Opcional, para la IA: instala Claude Code (`irm https://claude.ai/install.ps1 | iex`), abre una terminal,
-   ejecuta `claude` e inicia sesión. Luego, en SoulDJ, ve a **Origen → IA → Instalar skill**.
-
-## Estructura en disco tras instalar
+## Estructura en disco
 
 ```
-C:\SOULSEEK\
+<carpeta de instalación>\
+├─ SoulDJ.exe                      La aplicación (sin ventana negra)
+├─ _internal\                      Python, librerías, interfaz y skill incluidos
 ├─ sockseek.exe, sockseek.conf     Motor y cuenta de Soulseek
-├─ iniciar_app.bat                 Arranque
-├─ app\                            app.py, index.html, config.json, estado\, logs\, tmp\
-├─ skill\souldj-listas\SKILL.md    Copia de la skill (la que usa Claude está en %USERPROFILE%\.claude\skills)
-├─ listas\                         Tus listas CSV
+├─ app\                            config.json, estado\, logs\, tmp\ (se crean al usarla)
+├─ listas\                         Tus listas CSV (incluye dos de ejemplo)
 ├─ peticiones\                     Peticiones de la IA (JSON)
-├─ Descargas Auto\                 Carpeta de descargas por defecto
 └─ informe_<lista>.csv             Informe de cada lista
 ```
 
+Las descargas van por defecto a `Música\SoulDJ` (se cambia en *Área de descargas → Carpeta de descargas*).
+
 ## Actualizar
 
-Vuelve a ejecutar `instalar.bat` dejando marcada solo la casilla **SoulDJ**, con la app cerrada.
+Descarga el nuevo `SoulDJ-Setup.exe` y ejecútalo: instala encima, en la misma carpeta, y respeta tu configuración,
+tus listas, tu cuenta y tus descargas. Si SoulDJ está abierto, el instalador lo cierra.
 
 ## Desinstalar
 
-Borra la carpeta de instalación, el acceso directo del escritorio y, si quieres, la skill en
-`%USERPROFILE%\.claude\skills\souldj-listas`. Python, las librerías y Claude Code se desinstalan por separado.
+*Configuración de Windows → Aplicaciones → SoulDJ → Desinstalar*. Se borra el programa, pero se conservan tus datos
+(`app\config.json`, `app\estado`, `listas`, `sockseek.conf`) y las descargas; bórralos a mano si quieres. La skill de
+IA y Claude Code se quitan por separado.
+
+## Cómo se compila (para desarrolladores)
+
+Cada cambio en `main` lanza [GitHub Actions](../.github/workflows/build.yml) en Windows:
+
+1. Instala Python 3.12, PyInstaller y `requirements.txt`.
+2. Descarga la última versión de Windows de Sockseek.
+3. Compila `SoulDJ.exe` con PyInstaller (`--windowed --onedir`, incluye `index.html`, `static/` y la skill).
+4. Ejecuta `SoulDJ.exe --selftest`: carga la interfaz y la skill y analiza un audio sintético a 124 BPM. Si falla, no
+   se publica nada.
+5. Crea `SoulDJ-Setup.exe` con [Inno Setup](../packaging/souldj.iss) y lo publica en la release `v<APP_VERSION>`
+   (la crea si no existe; si existe, sustituye el instalador).
+
+Para publicar una versión nueva basta con subir `APP_VERSION` en `app/app.py`.
+
+## Ejecutar desde el código
+
+```
+git clone https://github.com/Rojopelos/souldj
+cd souldj
+pip install -r requirements.txt
+pythonw app/app.py
+```
+
+Deja `sockseek.exe` (de <https://github.com/fiso64/sockseek/releases>) en la carpeta raíz del repositorio. Con
+`pythonw` no hay consola; con `python` la consola se oculta sola.
 
 ## Problemas frecuentes
 
 | Síntoma | Solución |
 | --- | --- |
 | `Soulseek login failed … port may be in use` | Tienes abierto otro cliente de Soulseek. SoulDJ usa el puerto 50001 (`puerto_soulseek` en `app\config.json`): cámbialo si choca. |
-| La app no arranca ("no se encontró Python") | Instala Python desde python.org con *Add python.exe to PATH*, o desactiva el alias de la Microsoft Store en *Configuración → Aplicaciones → Alias de ejecución*. |
-| No aparece BPM ni tono | Falló la instalación de `librosa`. Ejecuta `py -3 -m pip install --user librosa mutagen soundfile` y mira el error. |
-| La IA dice "Claude Code no encontrado" | Abre una terminal nueva y comprueba `claude --version`. Si no aparece, revisa el PATH ([guía oficial](https://code.claude.com/docs/en/troubleshoot-install.md)). |
+| No se abre la ventana | SoulDJ abre Chrome o Edge en modo aplicación; si no tienes ninguno, usa tu navegador. Puedes entrar a mano en `http://127.0.0.1:8765`. |
+| La IA dice "Claude Code no encontrado" | Instálalo (`irm https://claude.ai/install.ps1 \| iex`), pulsa *Comprobar* o indica la ruta de `claude.exe` en la sección de IA. |
+| Antivirus avisa de SoulDJ.exe | Los ejecutables creados con PyInstaller a veces dan falsos positivos. El código y la compilación son públicos en este repositorio. |

@@ -772,7 +772,7 @@ function initPlayer(){
 }
 let openG = new Set();
 function toggleG(k){ openG.has(k)?openG.delete(k):openG.add(k); render(); }
-async function elegirGrupo(id, vkey){ await api("/api/elegir_grupo",{id, vkey}); refresh(); }
+async function elegirGrupo(id, vkey){ const r = await api("/api/elegir_grupo",{id, vkey}); if (r.error) $("status").textContent = r.error; refresh(); }
 function versionsHTML(t, cols){
   const best = bestIdx(t), bestR = t.results.find(r=>r.idx===best);
   const groups = groupsOf(t);

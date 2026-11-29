@@ -783,12 +783,17 @@ def queue_best(t):
     if len(tried) >= 6:
         t["error"] = (t.get("error") or "") + " Probadas 6 fuentes; pulsa Reintentar más tarde o elige otra versión."
         return False
-    pool = [x for x in t["results"] if x["idx"] not in tried and x.get("user") not in BAD_USERS]
-    best = best_original(dict(t, results=pool))
+    pool = [x for x in t["results"] if x["idx"] not in tried]
+    # Los usuarios que ya han fallado en esta sesión van al final, pero no se descartan:
+    # a veces son la única fuente de un tema.
+    best = (best_original(dict(t, results=[x for x in pool if x.get("user") not in BAD_USERS]))
+            or best_original(dict(t, results=pool)))
     if not best:
         if not tried:
             t["status"] = "solo versiones" if t["results"] else t["status"]
             t["error"] = "No hay versión original; elige una de la lista" if t["results"] else t["error"]
+        elif t["status"] == "error":
+            t["error"] = (t.get("error") or "") + " Han fallado todas las fuentes de la versión original; pulsa ↻ para reintentar o elige otra versión."
         return False
     tried.append(best["idx"])
     t["status"] = "en cola"
@@ -804,11 +809,12 @@ def queue_group(t, vkey, front=False):
         t["error"] = (t.get("error") or "") + " Probadas 6 copias de esa versión."
         return False
     pref = "." + CFG["formato_preferido"].lower()
-    cands = [x for x in t["results"] if x.get("vkey") == vkey and x["idx"] not in tried
-             and x.get("user") not in BAD_USERS and not x.get("downloaded")]
+    cands = [x for x in t["results"] if x.get("vkey") == vkey and x["idx"] not in tried]
     if not cands:
         return False
-    cands.sort(key=lambda r: (0 if r["ext"] == pref else 1, -(r["bitrate"] or (320 if r["ext"] in LOSSLESS else 0)), r["order"]))
+    # Primero usuarios que no han fallado, después formato preferido y calidad
+    cands.sort(key=lambda r: (1 if r.get("user") in BAD_USERS else 0, 0 if r["ext"] == pref else 1,
+                              -(r["bitrate"] or (320 if r["ext"] in LOSSLESS else 0)), r["order"]))
     best = cands[0]
     tried.append(best["idx"])
     t["status"] = "en cola"
@@ -1898,9 +1904,11 @@ class Handler(BaseHTTPRequestHandler):
             if t:
                 with LOCK:
                     t["tried_group"] = []
+                    t["error"] = ""
                     ok = queue_group(t, b["vkey"], front=True)   # pasa la primera en la cola de descargas
-                    STATE["busy"] = True
-            json_response(self, {"ok": ok})
+                    if ok:
+                        STATE["busy"] = True
+            json_response(self, {"ok": ok} if ok else {"ok": False, "error": "No encuentro copias de esa versión; pulsa ↻ para buscar de nuevo."})
         elif p == "/api/elegir":
             STATE["stop"] = False
             t = find_track(b["id"])

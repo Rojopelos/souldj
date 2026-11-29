@@ -20,8 +20,8 @@ APP_INFO = {
     "email": "just.a.dj@gmail.com",
     "repo": "https://github.com/Rojopelos/souldj",
     "licencia": "",
-    # Donaciones por PayPal a la cuenta asociada al email (importe en euros, editable por el usuario)
-    "donar_url": "https://www.paypal.com/donate/?business=just.a.dj%40gmail.com&currency_code=EUR&item_name=Donaci%C3%B3n%20SoulDJ&amount={importe}",
+    # Donaciones con Buy Me a Coffee (el importe se elige en su página; 10 € es la sugerencia)
+    "donar_url": "https://buymeacoffee.com/rojopelos",
     "donar_importe": 10,
 }
 APP_DIR = os.path.dirname(os.path.abspath(__file__))

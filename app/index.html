@@ -135,13 +135,9 @@
   <div class="card" style="width:440px; max-width:92vw">
     <h2 style="font-size:18px">💛 Apoya SoulDJ</h2>
     <p class="muted" style="margin-top:0">SoulDJ es gratuito. Si te ahorra horas de búsqueda, puedes invitarme a algo para que siga mejorándolo.</p>
-    <div class="bar" id="donar_presets" style="margin:10px 0">
-      <button class="small" data-v="5">5 €</button><button class="small" data-v="10">10 €</button><button class="small" data-v="20">20 €</button><button class="small" data-v="50">50 €</button>
-    </div>
-    <label class="muted" for="donar_importe">Importe (€)</label>
-    <div class="bar"><input id="donar_importe" type="number" min="1" max="1000" step="1" value="10" style="width:120px"><span class="muted">EUR · pago seguro con PayPal (también con tarjeta)</span></div>
-    <div id="donar_msg" class="err" style="min-height:18px; margin-top:6px"></div>
-    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('donar_modal')">Ahora no</button><button class="small primary" onclick="donar()">Donar con PayPal</button></div>
+    <div style="display:flex; align-items:baseline; gap:10px; margin:12px 0 4px"><span class="muted">Importe sugerido</span><b style="font-size:22px" id="donar_sugerido">10 €</b></div>
+    <p class="muted" style="font-size:12px; margin:0 0 12px">Se abre mi página de Buy Me a Coffee, donde eliges el importe y pagas con tarjeta, Apple Pay o Google Pay.</p>
+    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('donar_modal')">Ahora no</button><button class="small primary" onclick="donar()">☕ Invítame a un café</button></div>
   </div>
 </div>
 <div id="claude_login" style="display:none; position:fixed; inset:0; z-index:51; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
@@ -524,17 +520,12 @@ async function abrirInfo(){
 }
 async function abrirDonar(){
   const i = await cargarInfo();
-  $("donar_importe").value = i.donar_importe; marcarPreset(); $("donar_msg").textContent = "";
+  $("donar_sugerido").textContent = i.donar_importe + " €";
   $("donar_modal").style.display = "flex";
 }
-function marcarPreset(){ document.querySelectorAll("#donar_presets button").forEach(b => b.classList.toggle("primary", +b.dataset.v === +$("donar_importe").value)); }
-document.addEventListener("click", e => { const b = e.target.closest("#donar_presets button"); if (b) { $("donar_importe").value = b.dataset.v; marcarPreset(); } });
-document.addEventListener("input", e => { if (e.target.id === "donar_importe") marcarPreset(); });
 async function donar(){
-  const v = Math.round(+$("donar_importe").value);
-  if (!(v >= 1 && v <= 1000)) { $("donar_msg").textContent = "Pon un importe entre 1 y 1000 €"; return; }
   const i = await cargarInfo();
-  window.open(i.donar_url.replace("{importe}", v), "_blank", "noopener");
+  window.open(i.donar_url, "_blank", "noopener");
   cerrarModal("donar_modal");
 }
 // --- instalar como aplicación (PWA)

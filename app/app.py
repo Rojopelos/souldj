@@ -278,6 +278,12 @@ def log_write(name, text):
 
 
 CURRENT_PROC = {"p": None, "s": None, "c": None}
+SEARCH_RUN = {"tid": None, "proc": None}   # búsqueda automática en curso (la manual puede cortarla)
+PREEMPT = {"tid": None}
+
+
+class Preempted(Exception):
+    """Una búsqueda manual cortó esta búsqueda automática: se repite justo después."""
 LAST_LOG = {"p": "", "s": "", "c": ""}   # último log de cada sesión, para enlazarlo desde los errores
 
 
@@ -335,6 +341,8 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
         p = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, creationflags=flags, env=env)
         CURRENT_PROC[key] = p
+        if rol == "busqueda":
+            SEARCH_RUN["proc"] = p
         try:
             out, _ = p.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -342,6 +350,8 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
             out, _ = p.communicate()
         finally:
             CURRENT_PROC[key] = None
+            if rol == "busqueda":
+                SEARCH_RUN["proc"] = None
     finally:
         if lock:
             lock.release()
@@ -686,7 +696,15 @@ def do_search(t):
         query = "artist=%s, title=%s" % (t["s_artist"], t["s_title"]) if t["s_artist"] else "title=%s" % t["s_title"]
     args = [query, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
             "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
-    rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=180, rol="busqueda")
+    SEARCH_RUN["tid"] = t["id"]
+    try:
+        rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=180, rol="busqueda")
+    finally:
+        SEARCH_RUN["tid"] = None
+    if PREEMPT["tid"] == t["id"]:
+        PREEMPT["tid"] = None
+        t["status"], t["error"] = "pendiente", ""
+        raise Preempted()
     if "login failed" in out.lower():
         t["status"] = "error"
         t["error"] = "No pudo entrar en Soulseek: " + out.strip().splitlines()[-1][:200]
@@ -1202,6 +1220,8 @@ def process(t, auto_download):
             t["tried"] = []
             t["intentos"] = 0
             queue_best(t)
+    except Preempted:
+        raise
     except Exception as e:
         t["status"] = "error"
         t["error"] = str(e)[:300]
@@ -1241,13 +1261,18 @@ def worker():
                     _, tid, auto = job
                     t = find_track(tid)
                     if t:
-                        if t.get("free"):
-                            try:
-                                do_search(t)
-                            except Exception as e:
-                                t["status"], t["error"] = "error", str(e)[:300]
-                        else:
-                            process(t, auto)
+                        try:
+                            if t.get("free"):
+                                try:
+                                    do_search(t)
+                                except Preempted:
+                                    raise
+                                except Exception as e:
+                                    t["status"], t["error"] = "error", str(e)[:300]
+                            else:
+                                process(t, auto)
+                        except Preempted:
+                            PRIORITY.append(job)   # se repite en cuanto acabe la búsqueda manual
                 elif kind == "manual":
                     _, tid, texto = job
                     t = find_track(tid)
@@ -2633,6 +2658,14 @@ class Handler(BaseHTTPRequestHandler):
             STATE["stop"] = False
             STATE["busy"] = True
             PRIORITY.append(("manual", t["id"], texto))
+            # prioridad real: si hay una búsqueda automática en marcha se corta y se repite después de esta
+            tid, pr = SEARCH_RUN["tid"], SEARCH_RUN["proc"]
+            if tid is not None and pr is not None:
+                PREEMPT["tid"] = tid
+                try:
+                    pr.kill()
+                except Exception:
+                    pass
             json_response(self, {"ok": True})
         elif p == "/api/buscar_libre":
             q = (b.get("texto") or "").strip()

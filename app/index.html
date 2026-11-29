@@ -98,6 +98,7 @@
   #log_txt .lg-badge { display:inline-block; background:#1d2633; color:#ffcb6b; border-radius:4px; padding:0 6px; margin-top:3px; font-size:11px; }
   #log_txt .lg-ok { color:#7ee787; } #log_txt .lg-err { color:#ff7b72; } #log_txt .lg-warn { color:#f5c542; }
   #log_txt .lg-dim { color:#6e7681; } #log_txt .lg-key { color:#79c0ff; } #log_txt .lg-str { color:#a5d6a7; } #log_txt .lg-num { color:#f78c6c; }
+  .vbtns2 { display:flex; gap:4px; align-items:center; }
   .loglink { color:var(--acc, #4fc3f7); text-decoration:underline; }
   .ok { color:var(--ok); }
   table { width:100%; border-collapse:collapse; }
@@ -209,6 +210,16 @@
     <p class="muted" style="font-size:12px">Edita la búsqueda: quita palabras que sobren (p. ej. «(Remix)»), prueba otro nombre del artista o solo el título. Los resultados se añaden a las versiones de este tema marcados como <span class="tagmanual">manual</span> y, al descargarlos, se guardan en su misma carpeta con su nombre.</p>
     <div id="mn_estado" style="min-height:22px; margin:6px 0 10px"></div>
     <div class="bar" style="justify-content:flex-end"><button class="small" id="mn_cancel" onclick="cerrarModal('manual_modal')">Cancelar</button><button class="primary" id="mn_go" onclick="buscarManual()">🔎 Buscar</button></div>
+  </div>
+</div>
+<div id="ren_modal" style="display:none; position:fixed; inset:0; z-index:53; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('ren_modal')">
+  <div class="card" style="width:600px; max-width:94vw">
+    <h2 style="font-size:18px">✏️ Renombrar archivo</h2>
+    <p class="muted" style="margin-top:0;font-size:12px">Ahora: <span id="rn_actual"></span></p>
+    <div style="display:flex;align-items:center;gap:6px"><input type="text" id="rn_q" style="flex:1" onkeydown="if(event.key==='Enter')renombrar();if(event.key==='Escape')cerrarModal('ren_modal')"><span class="muted" id="rn_ext"></span></div>
+    <p class="muted" style="font-size:12px">Se cambia el nombre del archivo en su carpeta; la extensión se mantiene. Las etiquetas (artista, título, año…) no se tocan.</p>
+    <div id="rn_msg" style="min-height:20px"></div>
+    <div class="bar" style="justify-content:flex-end"><button class="small" onclick="cerrarModal('ren_modal')">Cancelar</button><button class="primary" onclick="renombrar()">✏️ Renombrar</button></div>
   </div>
 </div>
 <div id="log_modal" style="display:none; position:fixed; inset:0; z-index:53; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onclick="if(event.target===this)cerrarModal('log_modal')">
@@ -807,6 +818,27 @@ function colorLog(tx){
   }
   return out.join("");
 }
+// ---- renombrar un archivo descargado
+let REN = null;
+function abrirRenombrar(id, idx){
+  const t = findAny(id); const r = t && (t.results||[]).find(x => x.idx===idx); if (!r || !r.downloaded) return;
+  const ext = (r.downloaded.match(/\.[^.]+$/)||[""])[0];
+  REN = {id, idx, ext};
+  $("rn_actual").textContent = r.downloaded; $("rn_ext").textContent = ext;
+  $("rn_q").value = r.downloaded.slice(0, r.downloaded.length - ext.length); $("rn_msg").textContent = "";
+  $("ren_modal").style.display = "flex"; $("rn_q").focus(); $("rn_q").select();
+}
+async function renombrar(){
+  if (!REN) return;
+  const nombre = $("rn_q").value.trim(); if (!nombre) return;
+  // si está sonando, se suelta el archivo (Windows no deja renombrar un archivo abierto)
+  if (PL.cur && !PL.cur.ext && PL.cur.id===REN.id){ const a = audio(); a.pause(); a.removeAttribute("src"); a.load(); PL.cur = null; }
+  const r = await api("/api/renombrar", {id:REN.id, idx:REN.idx, nombre});
+  if (r.error) { $("rn_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  $("rn_msg").innerHTML = `<span class="ok">✔ Renombrado a ${esc(r.nuevo)}</span>`;
+  S = await api("/api/estado"); render();
+  setTimeout(() => cerrarModal("ren_modal"), 800);
+}
 // ---- cuenta Soulseek
 async function abrirCuenta(forzar){
   const c = await api("/api/cuenta");
@@ -1086,7 +1118,7 @@ function groupAction(t, g){
     }
     return `<span class="pill s-${st.replace(/ /g,"_")}">${esc(st)}</span>${p}`;
   }
-  if (g.done) return `${verBtn(t, g.done)}<span class="ok" title="${esc(g.done.downloaded)}">✔ descargada</span>`;
+  if (g.done) return `<span class="ok" title="${esc(g.done.downloaded)}">✔ descargada</span>`;
   return `<button class="small" onclick="elegirGrupo(${t.id},'${esc(g.key)}')">Descargar</button>`;
 }
 // ------------------------------------------------ reproductor
@@ -1199,7 +1231,7 @@ function versionsHTML(t, cols){
       <span class="fn">${esc(g.sample)}</span>
       <span class="muted" title="${g.items.length} copias compartidas por ${g.users} usuarios">${g.users} ${g.users===1?"fuente":"fuentes"}</span>
       <span class="muted">${g.maxbr?g.maxbr+" kbps":""} ${esc(g.exts)}${g.failed?`<div class="err">${g.failed} fallos</div>`:""}</span>
-      <span></span>
+      <span class="vbtns2">${g.done?`${verBtn(t, g.done)}<button class="small playbtn" title="Renombrar el archivo descargado" onclick="abrirRenombrar(${t.id},${g.done.idx})">✏️</button>`:""}</span>
       <span>${groupAction(t, g)}</span>
     </div>`;
     return html;

@@ -16,6 +16,9 @@
     "(búsquedas),": "(searches),", "(búsquedas manuales) y": "(manual searches) and", "(espera en colas llenas). Soulseek las crea solas la primera vez.": "(waiting in full queues). Soulseek creates them automatically the first time.",
     "Orden": "Command", "Código de salida": "Exit code", "(terminó sin conseguirlo: casi siempre, nada encontrado)": "(finished without success: almost always, nothing found)", "Soulseek no devolvió ningún archivo.": "Soulseek returned no files.", "(alguna descarga falló: mira las líneas en rojo)": "(a download failed: see the red lines)", "● libre": "● free", "● cola": "● queued",
     "Reproducir esta versión": "Play this version", "Hay varias versiones de este tema en su carpeta: escúchalas con ▶ en Versiones": "This track has several versions in its folder: play them with ▶ under Versions",
+    "Renombrar el archivo descargado": "Rename the downloaded file", "✏️ Renombrar archivo": "✏️ Rename file", "Ahora:": "Now:", "✏️ Renombrar": "✏️ Rename",
+    "Se cambia el nombre del archivo en su carpeta; la extensión se mantiene. Las etiquetas (artista, título, año…) no se tocan.": "The file is renamed in its folder; the extension stays. Tags (artist, title, year…) aren't changed.",
+    "No encuentro ese archivo descargado.": "Can't find that downloaded file.", "El archivo ya no está en su carpeta (¿se movió o se borró?).": "The file is no longer in its folder (moved or deleted?).", "Escribe un nombre.": "Type a name.", "Ya hay un archivo con ese nombre en la carpeta.": "There's already a file with that name in the folder.",
     "ver log": "view log", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
     "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
     "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",
@@ -209,6 +212,8 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^✔ Renombrado a (.+)$/, "✔ Renamed to $1"],
+    [/^No se pudo renombrar \(¿se está reproduciendo o lo tiene abierto otro programa\?\): (.*)$/, "Couldn't rename (is it playing or open in another program?): $1"],
     [/^descargadas (\d+) versiones$/, "$1 versions downloaded"],
     [/^Búsqueda manual: los (\d+) resultados de «(.+)» ya estaban en las versiones del tema\.$/, "Manual search: the $1 results for \"$2\" were already in the track's versions."],
     [/^ℹ Los (\d+) resultados de «(.+)» ya estaban en las versiones del tema \(marcados como manual\)\. Prueba otro texto si buscas algo distinto\.$/, "ℹ The $1 results for \"$2\" were already in the track's versions (tagged manual). Try different text if you're after something else."],

@@ -114,7 +114,7 @@ that version.
 ### Player
 
 To the right of the panel: a display with artist, title, version, BPM, key and format; ⏮ ▶/❚❚ ⏭; position and volume
-bars. Each downloaded version has its own ▶ in the Versions column (when a track has several, its status says **N versions downloaded** and you can play them all). Previous and next follow the table's order and filters, and the space
+bars. Each downloaded version has its own ▶ and a ✏️ to rename the file in the Versions column (when a track has several, its status says **N versions downloaded** and you can play them all). Previous and next follow the table's order and filters, and the space
 bar pauses.
 
 - **📂** (next to ⏭) opens music from your computer: pick a track in any folder (also outside SoulDJ), it plays, and ⏮

@@ -1261,6 +1261,48 @@ def process(t, auto_download):
         save_state()
 
 
+def renombrar_archivo(b):
+    """Renombra en su carpeta el archivo de una versión descargada (la extensión no cambia)."""
+    t = find_track(int(b.get("id", -1)))
+    r = next((x for x in (t or {}).get("results", []) if x["idx"] == int(b.get("idx", -1)) and x.get("downloaded")), None)
+    if not r:
+        return {"error": "No encuentro ese archivo descargado."}
+    src = r.get("path")
+    if not src or not os.path.isfile(src):
+        cand = os.path.join(out_dir(t), r["downloaded"])
+        src = cand if os.path.isfile(cand) else None
+    if not src:
+        return {"error": "El archivo ya no está en su carpeta (¿se movió o se borró?)."}
+    ext = os.path.splitext(src)[1]
+    nombre = (b.get("nombre") or "").strip()
+    if nombre.lower().endswith(ext.lower()):
+        nombre = nombre[:-len(ext)]
+    nombre = safe_filename(nombre).strip(" .")
+    if not nombre:
+        return {"error": "Escribe un nombre."}
+    dst = os.path.join(os.path.dirname(src), nombre + ext)
+    if os.path.normcase(dst) == os.path.normcase(src):
+        if dst != src:   # solo cambian mayúsculas/minúsculas (Windows): se pasa por un nombre temporal
+            tmp = src + ".ren"
+            os.rename(src, tmp)
+            os.rename(tmp, dst)
+        else:
+            return {"ok": True, "nuevo": os.path.basename(dst)}
+    elif os.path.exists(dst):
+        return {"error": "Ya hay un archivo con ese nombre en la carpeta."}
+    else:
+        try:
+            os.rename(src, dst)
+        except OSError as e:
+            return {"error": "No se pudo renombrar (¿se está reproduciendo o lo tiene abierto otro programa?): %s" % e.strerror}
+    viejo = r["downloaded"]
+    r["downloaded"], r["path"] = os.path.basename(dst), dst
+    if t.get("final") == viejo:
+        t["final"], t["final_path"] = os.path.basename(dst), dst
+    save_state()
+    return {"ok": True, "nuevo": os.path.basename(dst)}
+
+
 def find_track(tid):
     for x in STATE["tracks"] + STATE["libre"]:
         if x["id"] == tid:
@@ -2698,6 +2740,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(REQ_DIR, fichero), "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False, indent=2)
             json_response(self, {"ok": True, "archivo": d["archivo_lista"], "fichero": fichero})
+        elif p == "/api/renombrar":
+            json_response(self, renombrar_archivo(b))
         elif p == "/api/buscar_manual":
             texto = (b.get("texto") or "").strip()
             t = find_track(int(b.get("id", -1)))

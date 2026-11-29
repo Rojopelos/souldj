@@ -114,7 +114,7 @@ así que SoulDJ busca exactamente esa versión.
 ### Reproductor
 
 A la derecha del panel: display con artista, título, versión, BPM, tono y formato; ⏮ ▶/❚❚ ⏭; barra de posición y
-volumen. Cada versión descargada tiene su ▶ en la columna Versiones (si un tema tiene varias, el estado dice **descargadas N versiones** y puedes escucharlas todas). Anterior y siguiente siguen el orden y los filtros de la
+volumen. Cada versión descargada tiene su ▶ y un ✏️ para renombrar el archivo en la columna Versiones (si un tema tiene varias, el estado dice **descargadas N versiones** y puedes escucharlas todas). Anterior y siguiente siguen el orden y los filtros de la
 tabla, y la barra espaciadora pausa.
 
 - **📂** (junto a ⏭) abre música de tu equipo: eliges un tema de cualquier carpeta (también fuera de SoulDJ), se

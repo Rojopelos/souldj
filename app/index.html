@@ -1086,7 +1086,7 @@ function groupAction(t, g){
     }
     return `<span class="pill s-${st.replace(/ /g,"_")}">${esc(st)}</span>${p}`;
   }
-  if (g.done) return `<span class="ok" title="${esc(g.done.downloaded)}">✔ descargada</span>`;
+  if (g.done) return `${verBtn(t, g.done)}<span class="ok" title="${esc(g.done.downloaded)}">✔ descargada</span>`;
   return `<button class="small" onclick="elegirGrupo(${t.id},'${esc(g.key)}')">Descargar</button>`;
 }
 // ------------------------------------------------ reproductor
@@ -1098,6 +1098,11 @@ function playlist(){
   const vis = document.querySelector("section#origen.on") ? (S.libre||[]) : visibles();
   return vis.filter(t=>t.final);
 }
+function verBtn(t, r){
+  const esta = PL.cur && !PL.cur.ext && PL.cur.id===t.id && (PL.cur.ver===r.idx || (PL.cur.ver==null && r.downloaded===t.final));
+  const on = esta && !audio().paused;
+  return `<button class="small playbtn" title="Reproducir esta versión" onclick="plPlay(${t.id},${r.idx})">${on?"❚❚":"▶"}</button>`;
+}
 function playBtn(t){ const on = PL.cur && !PL.cur.ext && PL.cur.id===t.id && !audio().paused; return `<button class="small playbtn" title="Reproducir" onclick="plPlay(${t.id})">${on?"❚❚":"▶"}</button>`; }
 function findAny(id){ return S.tracks.find(t=>t.id===id) || (S.libre||[]).find(t=>t.id===id); }
 function versionLabel(t){
@@ -1105,14 +1110,23 @@ function versionLabel(t){
   const lab = {extended:"Extended mix", original:"Original mix", plain:"Original", radio:"Radio edit", remix:"Remix"}[t.final_cat] || "";
   return (m && !(t.title||"").includes(m[1]) ? m[1] : lab) || "Original";
 }
-function plPlay(id){
+function plPlay(id, ver){
   const t = findAny(id); if (!t || !t.final) return;
-  if (PL.cur && !PL.cur.ext && PL.cur.id===id){ plToggle(); return; }
-  PL.cur = t;
-  const a = audio(); a.src = "/audio/"+id+"?v="+encodeURIComponent(t.final); a.play().catch(()=>{});
+  // ver: índice de la versión descargada; sin él (o si es la principal) suena el archivo principal del tema
+  let r = ver != null ? (t.results||[]).find(x => x.idx===ver && x.downloaded) : null;
+  if (r && r.downloaded === t.final) r = null;
+  const vkey = r ? r.idx : null;
+  if (PL.cur && !PL.cur.ext && PL.cur.id===id && (PL.cur.ver ?? null) === vkey){ plToggle(); return; }
+  PL.cur = Object.assign({}, t, {ver: vkey});
+  const fich = r ? r.downloaded : t.final;
+  const a = audio(); a.src = "/audio/"+id+(r?"v"+r.idx:"")+"?v="+encodeURIComponent(fich); a.play().catch(()=>{});
   $("pl_t1").textContent = t.artist ? `${t.artist} - ${t.title}` : t.final.replace(/\.[^.]+$/,"");
-  const ext = (t.final.match(/\.([^.]+)$/)||[,""])[1].toUpperCase();
-  $("pl_t2").textContent = `${versionLabel(t)}${t.bpm?" · "+Math.round(t.bpm)+" BPM":""}${t.camelot?" · "+t.camelot:""}${t.year?" · "+t.year:""}${ext?" · "+ext:""}${t.kbps?" "+t.kbps+"k":""}`;
+  const ext = (fich.match(/\.([^.]+)$/)||[,""])[1].toUpperCase();
+  if (r) {
+    $("pl_t2").textContent = `${r.manual?"manual · ":""}${r.label||r.cat||""}${t.year?" · "+t.year:""}${ext?" · "+ext:""}${r.bitrate?" "+r.bitrate+"k":""}`;
+  } else {
+    $("pl_t2").textContent = `${versionLabel(t)}${t.bpm?" · "+Math.round(t.bpm)+" BPM":""}${t.camelot?" · "+t.camelot:""}${t.year?" · "+t.year:""}${ext?" · "+ext:""}${t.kbps?" "+t.kbps+"k":""}`;
+  }
   render();
 }
 function plPlayExt(i){
@@ -1213,7 +1227,9 @@ function starsHTML(t){
 async function valorar(id, n){ const t = findAny(id); if (t) t.rating = n; render(); const r = await api("/api/valorar",{id, estrellas:n}); if (r.error) $("status").textContent = "Valoración guardada en la app, pero no en el archivo: "+r.error; }
 async function analizar(){ const r = await api("/api/analizar",{}); $("status").textContent = r.libs===false ? r.error : `${r.n} temas en cola para analizar BPM y tono`; refresh(); }
 function statusHTML(t){
-  return `<span class="pill s-${t.status.replace(/ /g,"_")}">${esc(t.status)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?errorHTML(t):""}`
+  const nv = t.status === "descargado" ? (t.results||[]).filter(r => r.downloaded).length : 0;
+  const txt = nv > 1 ? `descargadas ${nv} versiones` : t.status;
+  return `<span class="pill s-${t.status.replace(/ /g,"_")}"${nv>1?' title="Hay varias versiones de este tema en su carpeta: escúchalas con ▶ en Versiones"':""}>${esc(txt)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?errorHTML(t):""}`
 ;
 }
 function versBtn(t){
@@ -1251,7 +1267,7 @@ function render(){
   for (const t of visibles()){
     h += `<tr id="tr${t.id}" class="track ${PL.cur && PL.cur.id===t.id?"playing":""} ${NUEVOS.has(t.id)?"nuevo":""}"><td><input type="checkbox" ${sel.has(t.id)?"checked":""} onchange="selOne(${t.id},this.checked)"></td>
       <td class="muted"${t.year_auto?` title="Año de lanzamiento buscado automáticamente (iTunes / MusicBrainz) y guardado en las etiquetas" style="font-style:italic"`:""}>${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${(t.genre||((S.listas||[]).length>1&&t.lista))?`<div class="muted">${esc(t.genre||"")}${(S.listas||[]).length>1&&t.lista?`${t.genre?" · ":""}📂 ${esc(t.lista.replace(/\.csv$/i,""))}`:""}</div>`:""}</td>
-      <td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td>
+      <td>${statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td>
       <td>${bkHTML(t)}</td><td>${t.final?starsHTML(t):""}</td>
       <td>${versBtn(t)}<div class="vbtns"><button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button><button class="small manualbtn" title="Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones" onclick="abrirManual(${t.id})">🔎 Buscar a mano</button></div>
           <div class="retry" id="rr${t.id}"><input id="ra${t.id}" value="${esc(t.s_artist)}" placeholder="artista"><input id="rt${t.id}" value="${esc(t.s_title)}" placeholder="título"><button class="small" onclick="reintentar(${t.id})">Buscar</button></div></td></tr>`;
@@ -1272,7 +1288,7 @@ function render(){
   // libre
   let l = "";
   for (const t of S.libre||[]){
-    l += `<tr class="track"><td>${esc(t.title)}</td><td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td><td>${versBtn(t)}</td></tr>`;
+    l += `<tr class="track"><td>${esc(t.title)}</td><td>${statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${versBtn(t)}</td></tr>`;
     if (open.has(t.id) && t.results.length) l += versionsHTML(t, 4);
   }
   $("tbl").innerHTML = l || `<tr><td colspan="4" class="muted">Escribe una búsqueda arriba.</td></tr>`;

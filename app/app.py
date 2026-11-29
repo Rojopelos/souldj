@@ -2439,6 +2439,16 @@ class Handler(BaseHTTPRequestHandler):
                 return text_response(self, "Ese log ya no existe (los logs se van borrando).", 404)
             with open(fp, encoding="utf-8", errors="replace") as f:
                 return text_response(self, f.read())
+        mv = re.match(r"^/audio/(\d+)v(\d+)$", p)
+        if mv:
+            # una versión concreta ya descargada (cuando un tema tiene varias en su carpeta)
+            t = find_track(int(mv.group(1)))
+            r = next((x for x in (t or {}).get("results", []) if x["idx"] == int(mv.group(2)) and x.get("downloaded")), None)
+            path = r.get("path") if r else None
+            if r and (not path or not os.path.isfile(path)):
+                cand = os.path.join(out_dir(t), r["downloaded"])
+                path = cand if os.path.isfile(cand) else None
+            return self.send_audio(None, path)
         m = re.match(r"^/audio/(x?)(\d+)$", p)
         if m:
             if m.group(1):

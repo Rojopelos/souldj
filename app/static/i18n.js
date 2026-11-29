@@ -15,6 +15,7 @@
   const EN = {
     "(búsquedas),": "(searches),", "(búsquedas manuales) y": "(manual searches) and", "(espera en colas llenas). Soulseek las crea solas la primera vez.": "(waiting in full queues). Soulseek creates them automatically the first time.",
     "Orden": "Command", "Código de salida": "Exit code", "(terminó sin conseguirlo: casi siempre, nada encontrado)": "(finished without success: almost always, nothing found)", "Soulseek no devolvió ningún archivo.": "Soulseek returned no files.", "(alguna descarga falló: mira las líneas en rojo)": "(a download failed: see the red lines)", "● libre": "● free", "● cola": "● queued",
+    "Reproducir esta versión": "Play this version", "Hay varias versiones de este tema en su carpeta: escúchalas con ▶ en Versiones": "This track has several versions in its folder: play them with ▶ under Versions",
     "ver log": "view log", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
     "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
     "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",
@@ -208,6 +209,7 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^descargadas (\d+) versiones$/, "$1 versions downloaded"],
     [/^Búsqueda manual: los (\d+) resultados de «(.+)» ya estaban en las versiones del tema\.$/, "Manual search: the $1 results for \"$2\" were already in the track's versions."],
     [/^ℹ Los (\d+) resultados de «(.+)» ya estaban en las versiones del tema \(marcados como manual\)\. Prueba otro texto si buscas algo distinto\.$/, "ℹ The $1 results for \"$2\" were already in the track's versions (tagged manual). Try different text if you're after something else."],
     [/^(\d+) resultados?$/, (m, n) => `${n} result${n==="1"?"":"s"}`],

@@ -619,6 +619,7 @@ def load_list(name):
             if r.get("downloaded") and r["downloaded"] != t.get("final") and r.get("analisis") not in ("ok", "error"):
                 r["analisis"] = "pendiente"
                 ANALYSIS_Q.put((t["id"], r["idx"]))
+    threading.Thread(target=arreglar_nombres, args=(list(tracks),), daemon=True).start()
     CFG["ultima_lista"] = name
     CFG["listas_abiertas"] = list(STATE["listas"])
     save_config()
@@ -652,6 +653,53 @@ SHORT_TAG = {"extended": "Ext Mix", "radio": "Radio Edit", "edit": "Edit", "dub"
              "instrumental": "Instrumental", "sped": "Sped Up", "djpool": "DJ Pool"}
 
 
+def _quitar_artista(title, artist):
+    """Si el título empieza (o acaba) por el artista, devuelve el título sin él; si no, None."""
+    pal = title.split()
+    na = norm(artist)
+    if not na:
+        return None
+    for n in range(1, len(pal)):
+        if norm(" ".join(pal[:n])) == na:
+            resto = " ".join(pal[n:]).strip(" -–—:·")
+            return resto or None
+        if norm(" ".join(pal[-n:])) == na:
+            resto = " ".join(pal[:-n]).strip(" -–—:·")
+            return resto or None
+    return None
+
+
+def adivinar_artista(t, res, src=None):
+    """La lista no trae artista (p. ej. «Chayanne Madre Tierra Oye» de un PDF): se deduce de las etiquetas del
+    archivo o de su nombre «Artista - Título». Devuelve (artista, título) o ("", título) si no hay pistas."""
+    title = t["title"]
+    candidatos = []
+    if src:
+        try:
+            import mutagen
+            f = mutagen.File(src, easy=True)
+            for v in ((f.get("artist") or []) + (f.get("albumartist") or [])) if f and f.tags else []:
+                candidatos.append(str(v))
+                candidatos += [p for p in re.split(r"\s*(?:,|&|/|;| feat\.? | ft\.? | x | y | and )\s*", str(v), flags=re.I) if p]
+        except Exception:
+            pass
+    base = os.path.splitext(os.path.basename((res or {}).get("filename", "").replace("\\", "/")))[0] if res else ""
+    base = re.sub(r"^[\[(]?\d{1,3}[\])]?[\s.\-_]+", "", base)
+    partes = [p.strip() for p in re.split(r"\s+[-–—]\s+", base) if p.strip()]
+    if len(partes) >= 2:
+        candidatos.append(partes[0])
+        candidatos += [p for p in re.split(r"\s*(?:,|&| feat\.? | ft\.? )\s*", partes[0], flags=re.I) if p]
+    for c in candidatos:
+        c = c.strip()
+        resto = _quitar_artista(title, c)
+        if resto:
+            return c, resto
+    # el nombre del archivo es «Artista - Título» y su título coincide con el de la lista
+    if len(partes) >= 2 and tokens(title) and set(tokens(title)) <= set(tokens(" ".join(partes[1:]))):
+        return partes[0], title
+    return "", title
+
+
 def final_name(t, res=None, cat=None, ext=".mp3"):
     """Original Mix / sin etiqueta -> 'Artista - Título'. Cualquier otra versión lleva la versión al final,
     p. ej. 'Artista - Título (Ext Mix)' o 'Artista - Título (Michael Bibi Remix)'."""
@@ -659,7 +707,7 @@ def final_name(t, res=None, cat=None, ext=".mp3"):
         # Búsqueda libre: se guarda con el nombre original del archivo descargado
         stem = os.path.splitext(os.path.basename(res["filename"].replace("\\", "/")))[0]
         return safe_filename(stem) + ext.lower()
-    name = "%s - %s" % (t["artist"], t["title"])
+    name = "%s - %s" % (t["artist"], t["title"]) if t.get("artist", "").strip() else t["title"]
     if res is not None and cat not in ("original", "plain"):
         tag = ""
         vt = version_text(os.path.basename(res["filename"].replace("\\", "/")))
@@ -883,7 +931,12 @@ def place_file(t, r, src):
     """Mueve el archivo descargado a su carpeta final con el nombre correcto."""
     dest_dir = out_dir(t)
     os.makedirs(dest_dir, exist_ok=True)
-    name = final_name(t, r, r["cat"], os.path.splitext(src)[1])
+    tn = t
+    if not t.get("artist", "").strip() and not t.get("free"):
+        art, tit = adivinar_artista(t, r, src)
+        if art:
+            tn = dict(t, artist=art, title=tit)
+    name = final_name(tn, r, r["cat"], os.path.splitext(src)[1])
     dst = os.path.join(dest_dir, name)
     n = 2
     while os.path.exists(dst):
@@ -1309,6 +1362,41 @@ def renombrar_archivo(b):
         t["final"], t["final_path"] = os.path.basename(dst), dst
     save_state()
     return {"ok": True, "nuevo": os.path.basename(dst)}
+
+
+def arreglar_nombres(tracks):
+    """Archivos ya bajados que quedaron como «- Título.mp3» porque la lista no traía artista: se renombran
+    con el artista deducido (etiquetas o nombre original) o, si no hay pistas, sin el guion inicial."""
+    time.sleep(5)   # al arrancar, deja que termine de cargar todo
+    cambios = 0
+    for t in tracks:
+        if t.get("artist", "").strip() or t.get("free"):
+            continue
+        for r in t.get("results", []):
+            viejo = r.get("downloaded") or ""
+            if not viejo.startswith("- "):
+                continue
+            path = version_path(t, r)
+            if not path:
+                continue
+            art, tit = adivinar_artista(t, r, path)
+            tn = dict(t, artist=art, title=tit) if art else t
+            nuevo = final_name(tn, r, r.get("cat"), os.path.splitext(path)[1])
+            dst = os.path.join(os.path.dirname(path), nuevo)
+            if nuevo == viejo or os.path.exists(dst):
+                continue
+            try:
+                os.rename(path, dst)
+            except OSError:
+                continue
+            r["downloaded"], r["path"] = nuevo, dst
+            if t.get("final") == viejo:
+                t["final"], t["final_path"] = nuevo, dst
+            log_write("renombrado", "%s -> %s" % (viejo, nuevo))
+            cambios += 1
+    if cambios:
+        with LOCK:
+            save_state()
 
 
 def find_track(tid):

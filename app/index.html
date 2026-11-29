@@ -348,10 +348,10 @@
     <button class="primary" onclick="ejecutar('auto', seleccion())">⬇ Descargar originales <span id="selinfo"></span></button>
     <button onclick="ejecutar('buscar', seleccion())">🔎 Solo buscar versiones</button>
     <button onclick="reintentarFallidas()">↻ Reintentar fallidas</button>
-    <button class="danger" onclick="parar()">■ Parar</button>
     <button onclick="limpiar()" title="Oculta de la tabla los temas ya descargados">🧹 Limpiar completados</button>
     <button onclick="analizar()" title="Analiza BPM y tono de los temas descargados que aún no lo tienen">🎚 Analizar BPM/tono</button>
     <button class="small" onclick="mostrarOcultos()" id="btnocultos" style="display:none"></button>
+    <button class="danger" onclick="parar()" style="margin-left:auto" title="Vacía la cola y detiene las búsquedas y descargas en marcha">■ Parar</button>
   </div>
   <div class="bar sp">
     <span class="filters" id="filters">

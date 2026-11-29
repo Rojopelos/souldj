@@ -84,6 +84,14 @@
 <div class="toast" id="toast"></div>
 
 <script>
+// Código de acceso: llega en la dirección del QR; se guarda en el móvil y se quita de la barra.
+const KEY = (()=>{
+  let k = new URLSearchParams(location.search).get("k") || "";
+  try { if (k) localStorage.setItem("souldj_k", k); else k = localStorage.getItem("souldj_k") || ""; } catch(e) {}
+  if (k) document.cookie = "souldj_k=" + k + "; max-age=31536000; path=/; SameSite=Lax";
+  if (location.search) try { history.replaceState(null, "", "/m"); } catch(e) {}
+  return k;
+})();
   // ---- idioma: castellano o inglés (se recuerda en el móvil)
   const EN = {
     "Conectando…":"Connecting…", "descargados":"downloaded", "en marcha":"in progress", "pendientes":"pending", "con error":"with errors",
@@ -112,7 +120,7 @@
 
   async function cargar(){
     try {
-      const r = await fetch("/api/movil", {cache:"no-store"});
+      const r = await fetch("/api/movil", {cache:"no-store", headers:{"X-Souldj-K":KEY}});
       if (r.status === 401) { location.reload(); return; }
       D = await r.json(); fallos = 0;
     } catch(e) { fallos++; }
@@ -146,7 +154,7 @@
 
   async function accion(url, body, msg){
     try {
-      await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+      await fetch(url, {method:"POST", headers:{"Content-Type":"application/json", "X-Souldj-K":KEY}, body:JSON.stringify(body)});
       toast(msg);
     } catch(e) { toast("Sin conexión con SoulDJ: ¿está encendido el ordenador?"); }
     setTimeout(cargar, 400);

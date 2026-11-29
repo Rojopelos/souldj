@@ -2750,14 +2750,9 @@ class Handler(BaseHTTPRequestHandler):
         q = urlparse(self.path).query
         k = dict(x.split("=", 1) for x in q.split("&") if "=" in x).get("k", "")
         cookie = self.headers.get("Cookie", "")
-        if k and k == tok:
-            # primera visita desde el QR: se guarda en el móvil y se quita de la dirección
-            self.send_response(302)
-            self.send_header("Set-Cookie", "souldj_k=%s; Max-Age=31536000; Path=/; SameSite=Strict; HttpOnly" % tok)
-            self.send_header("Location", urlparse(self.path).path or "/m")
-            self.end_headers()
-            return False
-        if ("souldj_k=" + tok) in cookie:
+        # el código puede venir en la dirección (QR), en una cabecera (la página del móvil) o en la cookie.
+        # Sin redirecciones: algunos lectores de QR abren un navegador interno que pierde la cookie al redirigir.
+        if (k and k == tok) or self.headers.get("X-Souldj-K", "") == tok or ("souldj_k=" + tok) in cookie:
             return True
         msg = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
                "<body style='background:#0a0d11;color:#e8ecf1;font:17px system-ui;padding:30px'>"

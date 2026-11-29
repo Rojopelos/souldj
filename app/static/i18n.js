@@ -208,6 +208,8 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^Búsqueda manual: los (\d+) resultados de «(.+)» ya estaban en las versiones del tema\.$/, "Manual search: the $1 results for \"$2\" were already in the track's versions."],
+    [/^ℹ Los (\d+) resultados de «(.+)» ya estaban en las versiones del tema \(marcados como manual\)\. Prueba otro texto si buscas algo distinto\.$/, "ℹ The $1 results for \"$2\" were already in the track's versions (tagged manual). Try different text if you're after something else."],
     [/^(\d+) resultados?$/, (m, n) => `${n} result${n==="1"?"":"s"}`],
     [/^Código (-?\d+) = Sockseek se cerró con un error\. Mira el log para ver el motivo exacto\.$/, "Code $1 = Sockseek closed with an error. Check the log for the exact reason."],
     [/^Todas las fuentes tienen la cola llena: SoulDJ se queda en la cola de (.+) con la cuenta de espera mientras sigue buscando y descargando lo demás\.$/, "Every source has a full queue: SoulDJ stays in $1's queue with the waiting account while it keeps searching and downloading the rest."],

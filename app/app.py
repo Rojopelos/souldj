@@ -750,8 +750,12 @@ def do_search(t):
 
 def do_search_manual(t, texto):
     """Búsqueda manual para un tema de una lista: los resultados se añaden a sus versiones, marcados como manual."""
-    prev = t["status"]
-    t["status"] = "buscando"
+    prev = t.pop("prev_status", None) or t["status"]
+    if prev in ("buscando", "en cola"):
+        prev = "encontrado" if t["results"] else "no encontrado"
+    bajando = t["status"] == "descargando"   # si se está descargando, la búsqueda no toca su estado
+    if not bajando:
+        t["status"] = "buscando"
     t["manual_q"] = texto
     STATE["cur_manual"] = "Buscando a mano: %s" % texto
     args = [texto, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
@@ -760,10 +764,13 @@ def do_search_manual(t, texto):
     raw = parse_results(out)
     known = {(r.get("user"), r.get("filename")) for r in t["results"]}
     base_idx = max([r["idx"] for r in t["results"]] + [-1]) + 1
-    added = 0
+    added = repetidos = 0
     for i, r in enumerate(raw):
         ext = os.path.splitext(r["filename"])[1].lower()
-        if ext not in AUDIO_EXT or (r.get("username") or r.get("user"), r["filename"]) in known:
+        if ext not in AUDIO_EXT:
+            continue
+        if (r.get("username") or r.get("user"), r["filename"]) in known:
+            repetidos += 1
             continue
         if r["bitrate"] and ext not in LOSSLESS and r["bitrate"] < CFG["bitrate_minimo"]:
             continue
@@ -774,14 +781,26 @@ def do_search_manual(t, texto):
                   "requested": False, "manual": True})
         t["results"].append(r)
         added += 1
+    if bajando or t["status"] != "buscando":
+        # mientras buscábamos, otra parte cambió el estado (p. ej. terminó una descarga): no se pisa
+        t["manual_res"] = {"n": t.get("manual_res", {}).get("n", 0) + 1, "nuevos": added, "repetidos": repetidos}
+        return
     if added:
+        if t in WAITING:
+            WAITING.remove(t)   # hay versiones nuevas: deja de esperar la cola y eliges tú
         t["status"] = "descargado" if t.get("final") else "encontrado"
         t["error"] = "" if not t.get("final") else t.get("error", "")
         if not t.get("final"):
             t["error"] = "Búsqueda manual: %d resultados nuevos; elige una versión marcada como manual." % added
+    elif repetidos:
+        t["status"] = prev
+        t["error"] = ("Búsqueda manual: los %d resultados de «%s» ya estaban en las versiones del tema." % (repetidos, texto)
+                      if prev != "esperando cola" else t.get("error", ""))
     else:
-        t["status"] = prev if prev != "buscando" else "no encontrado"
-        t["error"] = "Búsqueda manual sin resultados para «%s»." % texto
+        t["status"] = prev
+        t["error"] = ("Búsqueda manual sin resultados para «%s»." % texto
+                      if prev != "esperando cola" else t.get("error", ""))
+    t["manual_res"] = {"n": t.get("manual_res", {}).get("n", 0) + 1, "nuevos": added, "repetidos": repetidos}
 
 
 def best_original(t):
@@ -2674,7 +2693,9 @@ class Handler(BaseHTTPRequestHandler):
             t = find_track(int(b.get("id", -1)))
             if not t or not texto:
                 return json_response(self, {"error": "Escribe qué buscar"})
-            t["status"], t["error"] = "en cola", ""
+            if t["status"] not in ("en cola", "buscando", "descargando"):
+                t["prev_status"] = t["status"]   # se restaura al acabar (p. ej. «esperando cola» sigue esperando)
+                t["status"] = "en cola"
             STATE["stop"] = False
             STATE["busy"] = True
             if SESSION["manual"] and search_account("manual"):

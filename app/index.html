@@ -964,7 +964,8 @@ async function buscarManual(){
   const r = await api("/api/buscar_manual", {id:MANUAL_ID, texto:q});
   if (r.error) { $("mn_estado").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
   const id = MANUAL_ID, t0 = Date.now();
-  const before = (S.tracks.find(x => x.id === id) || {results:[]}).results.length;
+  const tb = S.tracks.find(x => x.id === id) || {};
+  const nAntes = (tb.manual_res || {}).n || 0;
   $("mn_q").disabled = $("mn_go").disabled = true; $("mn_cancel").textContent = "Cerrar";
   open.add(id);
   clearInterval(MANUAL_T);
@@ -972,14 +973,18 @@ async function buscarManual(){
     S = await api("/api/estado"); render();
     const t = S.tracks.find(x => x.id === id); if (!t) { clearInterval(MANUAL_T); return; }
     const s = Math.round((Date.now() - t0) / 1000);
-    if (t.status === "en cola" || t.status === "buscando") {
+    const res = t.manual_res || {};
+    if ((res.n || 0) === nAntes) {
       $("mn_estado").innerHTML = `<span class="spin"></span>${t.status === "buscando" ? `Buscando «${esc(q)}» en Soulseek…` : "Empezando la búsqueda…"} ${s}s`;
       return;
     }
     clearInterval(MANUAL_T);
     $("mn_q").disabled = $("mn_go").disabled = false; $("mn_cancel").textContent = "Cancelar";
-    const nuevos = t.results.length - before;
-    if (nuevos > 0) {
+    const nuevos = res.nuevos || 0;
+    if (!nuevos && res.repetidos) {
+      $("mn_estado").innerHTML = `<span class="muted">ℹ Los ${res.repetidos} resultados de «${esc(q)}» ya estaban en las versiones del tema (marcados como manual). Prueba otro texto si buscas algo distinto.</span>`;
+      $("mn_q").focus(); $("mn_q").select();
+    } else if (nuevos > 0) {
       $("mn_estado").innerHTML = `<span class="ok">✔ ${nuevos} resultado${nuevos === 1 ? "" : "s"} nuevo${nuevos === 1 ? "" : "s"}: los tienes en las versiones del tema, marcados como manual.</span>`;
       setTimeout(() => { if ($("manual_modal").style.display !== "none") { cerrarModal("manual_modal"); const row = $("tr"+id); if (row) row.scrollIntoView({block:"center", behavior:"smooth"}); } }, 1600);
     } else {

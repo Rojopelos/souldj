@@ -44,7 +44,8 @@
   button.ok-btn { background:var(--ok); border-color:var(--ok); color:#06210f; font-weight:600; }
   button.ok-btn:disabled { background:#1f262f; border-color:var(--line); color:var(--muted); font-weight:400; cursor:not-allowed; }
   .pctrl .pbtn { flex-shrink:0; }
-  button.manualbtn { margin-top:6px; background:rgba(79,179,255,.12); border-color:var(--acc); color:var(--acc); }
+  .vbtns { display:flex; gap:6px; margin-top:6px; flex-wrap:nowrap; }
+  button.manualbtn { white-space:nowrap; background:rgba(79,179,255,.12); border-color:var(--acc); color:var(--acc); }
   button.manualbtn:hover { background:var(--acc); color:#08121c; }
   .tagmanual { display:inline-block; margin-left:6px; font-size:11px; padding:1px 7px; border-radius:10px; border:1px solid var(--acc); color:var(--acc); }
   .langsel { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
@@ -439,7 +440,7 @@
   <div class="sp"><div class="pbar" id="pbar"></div><div class="pleg" id="counts"></div></div>
   <div id="tblwrap">
   <table>
-    <thead><tr><th style="width:28px"><input type="checkbox" id="selall" onchange="selAll(this.checked)"></th><th style="width:44px">Año</th><th>Artista</th><th>Título</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:95px">BPM · Tono</th><th style="width:90px">Valoración</th><th style="width:150px">Versiones</th></tr></thead>
+    <thead><tr><th style="width:28px"><input type="checkbox" id="selall" onchange="selAll(this.checked)"></th><th style="width:44px">Año</th><th>Artista</th><th>Título</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:95px">BPM · Tono</th><th style="width:90px">Valoración</th><th style="width:180px">Versiones</th></tr></thead>
     <tbody id="tb"></tbody>
   </table>
   <p class="muted" style="margin:10px 0 4px">Original Mix o sin etiqueta → "Artista - Título". Otras versiones → "Artista - Título (Ext Mix)", "(… Remix)", etc. Preferencia: Extended → Original → sin etiqueta → Radio Edit. Si no marcas ninguno, se procesan todos.</p>
@@ -1105,9 +1106,8 @@ function starsHTML(t){
 async function valorar(id, n){ const t = findAny(id); if (t) t.rating = n; render(); const r = await api("/api/valorar",{id, estrellas:n}); if (r.error) $("status").textContent = "Valoración guardada en la app, pero no en el archivo: "+r.error; }
 async function analizar(){ const r = await api("/api/analizar",{}); $("status").textContent = r.libs===false ? r.error : `${r.n} temas en cola para analizar BPM y tono`; refresh(); }
 function statusHTML(t){
-  const manual = !t.free && !t.final && ["error","no encontrado","solo versiones","encontrado"].includes(t.status) && (t.error || t.status!=="encontrado");
   return `<span class="pill s-${t.status.replace(/ /g,"_")}">${esc(t.status)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?`<div class="${t.error.startsWith("Búsqueda manual:")?"muted":"err"}">${esc(t.error)}</div>`:""}`
-    + (manual ? `<button class="small manualbtn" onclick="abrirManual(${t.id})" title="Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones">🔎 Buscar a mano</button>` : "");
+;
 }
 function versBtn(t){
   const n = t.results.length; if (!n) return "";
@@ -1146,7 +1146,7 @@ function render(){
       <td class="muted"${t.year_auto?` title="Año de lanzamiento buscado automáticamente (iTunes / MusicBrainz) y guardado en las etiquetas" style="font-style:italic"`:""}>${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${(t.genre||((S.listas||[]).length>1&&t.lista))?`<div class="muted">${esc(t.genre||"")}${(S.listas||[]).length>1&&t.lista?`${t.genre?" · ":""}📂 ${esc(t.lista.replace(/\.csv$/i,""))}`:""}</div>`:""}</td>
       <td>${statusHTML(t)}</td><td>${t.final?`${playBtn(t)}${esc(t.final)}`:'<span class="muted">—</span>'}</td>
       <td>${bkHTML(t)}</td><td>${t.final?starsHTML(t):""}</td>
-      <td>${versBtn(t)} <button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button>
+      <td>${versBtn(t)}<div class="vbtns"><button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button><button class="small manualbtn" title="Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones" onclick="abrirManual(${t.id})">🔎 Buscar a mano</button></div>
           <div class="retry" id="rr${t.id}"><input id="ra${t.id}" value="${esc(t.s_artist)}" placeholder="artista"><input id="rt${t.id}" value="${esc(t.s_title)}" placeholder="título"><button class="small" onclick="reintentar(${t.id})">Buscar</button></div></td></tr>`;
     if (open.has(t.id) && t.results.length) h += versionsHTML(t, 9);
   }

@@ -143,8 +143,7 @@ each download.
 Each track is tried with up to 6 different sources. If a user rejects the download (queue full, offline, file no longer
 shared…), all of that user's copies of the track are skipped and another user is tried.
 
-**🔎 Search manually.** Under the error of any track that isn't downloaded (not found, error or versions only) there's
-a blue button that opens a small search with the original text (`Artist - Title`) ready to edit: remove what's extra,
+**🔎 Search manually.** In each track's Versions column, next to ↻, there's a blue button that opens a small search with the original text (`Artist - Title`) ready to edit: remove what's extra,
 like "(Remix)", or try another name. Results are added to that same track's versions, tagged **manual** and listed
 first; when downloaded they're saved in its folder with its name, like any other version.
 

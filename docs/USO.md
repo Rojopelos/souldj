@@ -143,8 +143,7 @@ terminar cada descarga.
 Cada tema se intenta con hasta 6 fuentes distintas. Si un usuario rechaza la descarga (cola llena, desconectado,
 archivo ya no compartido…), se saltan todas sus copias de ese tema y se prueba con otro usuario.
 
-**🔎 Buscar a mano.** Bajo el error de cualquier tema sin descargar (no encontrado, error o solo versiones) aparece
-un botón azul que abre una pequeña búsqueda con el texto original (`Artista - Título`) listo para editar: quita lo
+**🔎 Buscar a mano.** En la columna Versiones de cada tema, junto a ↻, hay un botón azul que abre una pequeña búsqueda con el texto original (`Artista - Título`) listo para editar: quita lo
 que sobre, como «(Remix)», o prueba otro nombre. Los resultados se añaden a las versiones de ese mismo tema,
 marcados como **manual** y los primeros de la lista; al descargarlos se guardan en su carpeta con su nombre, como
 cualquier otra versión.

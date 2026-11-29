@@ -1064,6 +1064,13 @@ def same_file(want_base, got_name):
     return got == want or (len(want) > 8 and (got.startswith(want[:30]) or want.startswith(got[:30])))
 
 
+SPEEDS = {}   # velocidad de cada lote en marcha (descargas y esperas en cola pueden ir a la vez)
+
+
+def velocidad_total():
+    return round(sum(SPEEDS.values()))
+
+
 def monitor_progress(tmp, batch, done_flag):
     """Mide el progreso mirando cuánto ocupa cada archivo mientras se descarga."""
     last = {}
@@ -1093,9 +1100,11 @@ def monitor_progress(tmp, batch, done_flag):
             pct = min(100, round(cur * 100 / total)) if total else None
             t["prog"] = {"pct": pct, "bytes": cur, "total": total, "speed": round(spd), "file": r["base"]}
             total_speed += spd
-        STATE["speed"] = round(total_speed)
+        SPEEDS[tmp] = total_speed
+        STATE["speed"] = velocidad_total()
         time.sleep(1)
-    STATE["speed"] = 0
+    SPEEDS.pop(tmp, None)
+    STATE["speed"] = velocidad_total()
 
 
 def run_batch(batch=None, extra=None, rol="descarga"):
@@ -2819,7 +2828,7 @@ class Handler(BaseHTTPRequestHandler):
                                                 "spotify_ok": bool(CFG.get("spotify_id") and CFG.get("spotify_secret"))},
                                      "current": estado_actual(), "cuentas": cuentas_info(), "pendientes": JOBS.qsize() + len(PENDING),
                                      "analisis": {"cola": ANALYSIS_Q.qsize(), "actual": ANALYSIS["current"], "ok": ANALYSIS["ok"], "error": ANALYSIS["error"]},
-                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": STATE.get("speed", 0),
+                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": velocidad_total(), "bajando": sum(1 for t in STATE["tracks"] + STATE["libre"] if t.get("status") == "descargando"),
                                      "destino": CFG["carpeta_descargas"], "msg": STATE["msg"]})
         else:
             self.send_error(404)

@@ -26,6 +26,7 @@ Debajo usa [Sockseek](https://github.com/fiso64/sockseek) como motor de Soulseek
 | **Windows 10/11** | **[SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe)** — instalador, sin permisos de administrador |
 | **macOS (Apple Silicon: M1, M2, M3…)** | **[SoulDJ-macOS-AppleSilicon.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg)** — arrástralo a Aplicaciones; la primera vez: Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente |
 | **macOS (Intel: i5, i7, i9…)** | **[SoulDJ-macOS-Intel.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-Intel.dmg)** — igual que el anterior; macOS 12 Monterey o posterior |
+| | 🍏 **¿Primera vez en Mac? [Guía paso a paso para Mac](https://rojopelos.github.io/souldj/mac.html)**: qué Mac tienes, Chrome, cómo abrir la app y tu primera playlist |
 | **Linux x64** | **[SoulDJ-Linux-x64.tar.gz](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz)** — descomprime y ejecuta `./SoulDJ` |
 
 No necesita Python: SoulDJ ya incluye Sockseek y el análisis de BPM/tono. La primera vez te pedirá tu cuenta de

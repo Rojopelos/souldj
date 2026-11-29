@@ -26,6 +26,7 @@ uses [Claude Code](https://code.claude.com) with the bundled skill.
 | **Windows 10/11** | **[SoulDJ-Setup.exe](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Setup.exe)** — installer, no admin rights needed |
 | **macOS (Apple Silicon: M1, M2, M3…)** | **[SoulDJ-macOS-AppleSilicon.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg)** — drag it to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
 | **macOS (Intel: i5, i7, i9…)** | **[SoulDJ-macOS-Intel.dmg](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-Intel.dmg)** — same as above; macOS 12 Monterey or later |
+| | 🍏 **First time on a Mac? [Step-by-step Mac guide](https://rojopelos.github.io/souldj/mac.html)**: which Mac you have, Chrome, opening the app and your first playlist |
 | **Linux x64** | **[SoulDJ-Linux-x64.tar.gz](https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-Linux-x64.tar.gz)** — extract and run `./SoulDJ` |
 
 No Python needed: SoulDJ already bundles Sockseek and the BPM/key analysis. The first time it asks for your Soulseek

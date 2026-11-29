@@ -27,6 +27,7 @@
     "El marcador solo funciona en Google Chrome": "The bookmarklet only works in Google Chrome", "y no lo encuentro en este ordenador.": "and I can't find it on this computer.", "Descargar Google Chrome": "Download Google Chrome", "· cuando lo tengas, vuelve aquí.": "· come back here once you have it.",
     ", en una ventana normal con la barra de marcadores\n      (esta ventana de SoulDJ no la tiene).": ", in a normal window with the bookmarks bar\n      (this SoulDJ window doesn't have it).", "🌐 Abrir SoulDJ en Chrome": "🌐 Open SoulDJ in Chrome", "o escribe": "or type", "en Chrome.": "in Chrome.", "No encuentro Google Chrome en este ordenador.": "I can't find Google Chrome on this computer.",
     "en esa misma ventana de Chrome": "in that same Chrome window",
+    "Velocidad de descarga ahora mismo (todas las descargas juntas)": "Current download speed (all downloads together)",
     "ver log": "view log", "Ver log": "View log", "Buscar a mano": "Search manually", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
     "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
     "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",
@@ -220,6 +221,7 @@
 
   // Textos con datos variables: [expresión, traducción]
   const EN_RX = [
+    [/^⬇ ([\d.]+ [KM]B\/s) · (\d+) temas?$/, (m, s, n) => `⬇ ${s} · ${n} track${n==="1"?"":"s"}`],
     [/^✔ Estás en una ventana normal de Google Chrome: arrastra el botón verde a la barra de marcadores \(si no la ves:$/, "✔ You're in a normal Google Chrome window: drag the green button to the bookmarks bar (if you can't see it:"],
     [/^⏸ Soulseek no responde: SoulDJ espera y reintenta a las (\d\d:\d\d)(.*)$/, "⏸ Soulseek isn't responding: SoulDJ waits and retries at $1$2"],
     [/^Soulseek no responde: SoulDJ espera y reintenta a las (\d\d:\d\d)\.$/, "Soulseek isn't responding: SoulDJ waits and retries at $1."],

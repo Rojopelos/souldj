@@ -8,7 +8,7 @@ SoulDJ para macOS · Cómo instalarlo y abrirlo la primera vez
    «No se ha podido abrir SoulDJ» o «Apple no puede comprobar que no contiene software
    malicioso». Pulsa «Hecho» (o «Cancelar»). No pulses «Trasladar a la papelera».
 
-3. Abre  → Ajustes del Sistema → Privacidad y seguridad. Baja hasta el apartado
+3. Abre el menú Apple (la manzana, arriba a la izquierda) → Ajustes del Sistema → Privacidad y seguridad. Baja hasta el apartado
    «Seguridad»: verás el mensaje «Se ha bloqueado el uso de "SoulDJ"…». Pulsa
    «Abrir igualmente» y confirma con tu contraseña o Touch ID.
 
@@ -23,13 +23,14 @@ En macOS 14 Sonoma o anterior también vale: clic derecho sobre SoulDJ (en Aplic
     xattr -dr com.apple.quarantine /Applications/SoulDJ.app
 
 ¿El icono de SoulDJ aparece tachado o dice que no es compatible con este Mac? Has
-descargado la versión de otro procesador. Mira  → Acerca de este Mac:
+descargado la versión de otro procesador. Mira el menú Apple → Acerca de este Mac:
   · «Chip Apple M1/M2/M3…»   → SoulDJ-macOS-AppleSilicon.dmg
   · «Procesador … Intel»     → SoulDJ-macOS-Intel.dmg
 Hace falta macOS 12 Monterey o posterior.
 
 Tus datos, tu cuenta y las listas se guardan en la carpeta SoulDJ de tu usuario (~/SoulDJ).
 
+Guía paso a paso con dibujos: https://rojopelos.github.io/souldj/mac.html
 Web: https://rojopelos.github.io/souldj/
 Ayuda: https://github.com/Rojopelos/souldj/blob/main/docs/INSTALACION.md
 Contacto: just.a.dj@gmail.com
@@ -45,7 +46,7 @@ SoulDJ for macOS · How to install it and open it the first time
    opened" or "Apple could not verify it is free of malware". Click "Done" (or
    "Cancel"). Don't click "Move to Trash".
 
-3. Open  → System Settings → Privacy & Security. Scroll down to "Security": you'll see
+3. Open the Apple menu (top-left apple) → System Settings → Privacy & Security. Scroll down to "Security": you'll see
    '"SoulDJ" was blocked…'. Click "Open Anyway" and confirm with your password or
    Touch ID.
 
@@ -59,13 +60,14 @@ Still won't open? Open the Terminal app, paste this line and press Return:
     xattr -dr com.apple.quarantine /Applications/SoulDJ.app
 
 Is the SoulDJ icon crossed out, or does it say it isn't compatible with this Mac? You
-downloaded the build for another processor. Check  → About This Mac:
+downloaded the build for another processor. Check the Apple menu → About This Mac:
   · "Chip Apple M1/M2/M3…"   → SoulDJ-macOS-AppleSilicon.dmg
   · "Processor … Intel"      → SoulDJ-macOS-Intel.dmg
 macOS 12 Monterey or later is required.
 
 Your data, account and lists are stored in the SoulDJ folder in your home (~/SoulDJ).
 
+Step-by-step guide with pictures: https://rojopelos.github.io/souldj/mac.html
 Website: https://rojopelos.github.io/souldj/
 Help: https://github.com/Rojopelos/souldj/blob/main/docs/en/INSTALLATION.md
 Contact: just.a.dj@gmail.com

@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoulDJ en Mac · Guía paso a paso de instalación y primer uso</title>
+<meta name="description" content="Instala SoulDJ en tu Mac paso a paso: qué Mac tienes, Google Chrome, abrir una app no firmada, barra de marcadores y tu primera playlist.">
+<meta property="og:title" content="SoulDJ en Mac · Guía paso a paso">
+<meta property="og:description" content="De cero a tu primera playlist descargada, explicado paso a paso.">
+<meta property="og:image" content="https://rojopelos.github.io/souldj/img/og.png">
+<link rel="icon" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0a0d11; --panel:#141a21; --line:#232c37; --text:#e8ecf1; --muted:#8a95a4; --acc:#4fb3ff; --ok:#3fd07a; --warn:#f5c542; --err:#ff6b6b; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.65 Inter, system-ui, sans-serif; }
+  a { color:var(--acc); }
+  h1, h2, h3 { font-family:"Space Grotesk", Inter, sans-serif; letter-spacing:-.02em; }
+  nav { position:sticky; top:0; z-index:10; background:rgba(10,13,17,.9); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  nav .in { max-width:1100px; margin:0 auto; padding:0 20px; height:58px; display:flex; align-items:center; gap:18px; }
+  .logo { font:700 22px "Space Grotesk"; color:var(--text); text-decoration:none; } .logo span { color:var(--acc); }
+  nav .back { margin-left:auto; font-size:14px; color:var(--muted); text-decoration:none; }
+  .lang { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .lang button { background:none; border:0; color:var(--muted); padding:5px 10px; font:600 12px Inter; cursor:pointer; } .lang button.on { background:var(--acc); color:#06121d; }
+  .wrap { max-width:1100px; margin:0 auto; padding:0 20px; display:grid; grid-template-columns:240px 1fr; gap:40px; }
+  aside { position:sticky; top:78px; align-self:start; padding-top:30px; font-size:14px; }
+  aside a { display:block; color:var(--muted); text-decoration:none; padding:5px 0 5px 12px; border-left:2px solid var(--line); }
+  aside a:hover { color:var(--text); border-color:var(--acc); }
+  main { padding:30px 0 80px; min-width:0; }
+  header h1 { font-size:clamp(30px, 5vw, 46px); line-height:1.08; margin:10px 0 12px; }
+  header p { color:#b9c3cf; font-size:18px; margin:0 0 18px; }
+  .need { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 22px; margin:20px 0 10px; }
+  .need h3 { margin:0 0 8px; font-size:17px; }
+  .need ul { margin:0; padding-left:20px; }
+  section.step { border-top:1px solid var(--line); padding:34px 0 6px; scroll-margin-top:70px; }
+  .num { display:inline-flex; width:38px; height:38px; border-radius:50%; background:var(--acc); color:#06121d; font:700 18px "Space Grotesk"; align-items:center; justify-content:center; margin-right:12px; vertical-align:middle; }
+  section.step h2 { display:flex; align-items:center; font-size:26px; margin:0 0 6px; }
+  .why { color:var(--muted); margin:0 0 14px; }
+  ol.do { padding-left:22px; } ol.do > li { margin:8px 0; padding-left:4px; }
+  ol.do > li::marker { color:var(--acc); font-weight:700; }
+  .k { display:inline-block; min-width:26px; padding:1px 8px; border:1px solid #3a4553; border-bottom-width:3px; border-radius:6px; background:#1b222b; font:600 14px Inter; text-align:center; color:#fff; }
+  .ui { font-weight:600; color:#fff; background:#1d2633; border-radius:5px; padding:1px 7px; white-space:nowrap; }
+  code { font:500 14px "JetBrains Mono", monospace; background:#0d1218; border:1px solid var(--line); border-radius:6px; padding:1px 6px; }
+  pre { background:#0d1218; border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; font:500 14px "JetBrains Mono", monospace; }
+  .tip, .ojo, .ok { border-radius:12px; padding:12px 16px; margin:14px 0; font-size:15.5px; }
+  .tip { background:#11202e; border:1px solid #23435f; } .ojo { background:#2a2410; border:1px solid #6b5a1c; } .ok { background:#10241a; border:1px solid #1f5a39; }
+  .tip b:first-child, .ojo b:first-child, .ok b:first-child { margin-right:4px; }
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border-radius:10px; font-weight:600; text-decoration:none; background:var(--acc); color:#06121d; margin:4px 8px 4px 0; }
+  .btn.alt { background:var(--panel); color:var(--text); border:1px solid var(--line); }
+  /* maquetas de pantallas de macOS */
+  .mock { background:#e9e9ec; color:#1d1d1f; border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,.5); margin:18px 0; overflow:hidden; font:14px -apple-system, "Helvetica Neue", Arial, sans-serif; max-width:560px; }
+  .mock .bar { height:30px; background:#d9d9de; display:flex; align-items:center; gap:7px; padding:0 12px; border-bottom:1px solid #c8c8cd; }
+  .mock .bar i { width:12px; height:12px; border-radius:50%; display:inline-block; } .mock .bar i:nth-child(1){background:#ff5f57} .mock .bar i:nth-child(2){background:#febc2e} .mock .bar i:nth-child(3){background:#28c840}
+  .mock .bar span { margin-left:10px; font-size:13px; color:#555; font-weight:600; }
+  .mock .body { padding:18px 22px; }
+  .mock .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #d6d6db; } .mock .row b { color:#111; }
+  .mock .hl { background:#fff3a6; outline:2px solid #f5c542; border-radius:4px; padding:0 4px; }
+  .mock .mbtn { display:inline-block; padding:5px 16px; border-radius:7px; background:#fff; border:1px solid #c3c3c8; margin:4px 4px 0 0; font-size:13px; }
+  .mock .mbtn.blue { background:#0a84ff; color:#fff; border-color:#0a84ff; }
+  .mock .mbtn.ring { outline:3px solid #f5c542; outline-offset:2px; }
+  .dialog { max-width:330px; text-align:center; }
+  .dialog .ico { font-size:42px; }
+  .dmgwin { background:#0f1318; color:#e8ecf1; }
+  .dmgwin .body { display:flex; align-items:center; justify-content:space-around; height:170px; }
+  .dmgwin .it { text-align:center; font-size:13px; } .dmgwin .it div { font-size:54px; line-height:1.1; }
+  .dmgwin .arrow { font-size:46px; color:#4fb3ff; }
+  .chrome { background:#202124; color:#e8eaed; }
+  .chrome .tabs { height:30px; background:#202124; display:flex; align-items:center; gap:7px; padding:0 12px; }
+  .chrome .addr { background:#35363a; padding:7px 12px; display:flex; gap:10px; align-items:center; }
+  .chrome .addr div { flex:1; background:#202124; border-radius:16px; padding:4px 14px; font-size:13px; color:#bdc1c6; }
+  .chrome .bmbar { background:#35363a; border-top:1px solid #4a4b4f; padding:5px 12px; font-size:12.5px; display:flex; gap:14px; }
+  .chrome .bmbar .new { background:#3fd07a; color:#06121d; border-radius:6px; padding:1px 8px; font-weight:700; outline:3px solid #f5c542; outline-offset:2px; }
+  .chrome .page { padding:16px 18px; font-size:13px; color:#bdc1c6; min-height:60px; }
+  .prob { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 18px; margin:10px 0; }
+  .prob summary { cursor:pointer; font-weight:600; }
+  .prob p, .prob ol { color:#cfd8e3; font-size:15.5px; }
+  footer { border-top:1px solid var(--line); padding:26px 20px 50px; text-align:center; color:var(--muted); font-size:14px; }
+  @media (max-width:860px) { .wrap { grid-template-columns:1fr; } aside { display:none; } }
+</style>
+</head>
+<body>
+<nav><div class="in">
+  <a class="logo" href="index.html"><span>Soul</span>DJ</a>
+  <a class="back" href="index.html" data-en="← Back to the website">← Volver a la web</a>
+  <div class="lang"><button data-l="es" class="on">ES</button><button data-l="en">EN</button></div>
+</div></nav>
+
+<div class="wrap">
+<aside>
+  <a href="#mac" data-en="1 · Which Mac do I have?">1 · ¿Qué Mac tengo?</a>
+  <a href="#chrome" data-en="2 · Install Google Chrome">2 · Instalar Google Chrome</a>
+  <a href="#descargar" data-en="3 · Download SoulDJ">3 · Descargar SoulDJ</a>
+  <a href="#instalar" data-en="4 · Install it">4 · Instalarlo</a>
+  <a href="#abrir" data-en="5 · Open it the first time">5 · Abrirlo la primera vez</a>
+  <a href="#cuenta" data-en="6 · Soulseek account">6 · Cuenta de Soulseek</a>
+  <a href="#barra" data-en="7 · Chrome bookmarks bar">7 · Barra de marcadores</a>
+  <a href="#boton" data-en="8 · The SoulDJ button">8 · El botón de SoulDJ</a>
+  <a href="#playlist" data-en="9 · Your first playlist">9 · Tu primera playlist</a>
+  <a href="#musica" data-en="10 · Where's my music?">10 · ¿Dónde está mi música?</a>
+  <a href="#diario" data-en="11 · Day to day">11 · El día a día</a>
+  <a href="#problemas" data-en="Problems?">¿Problemas?</a>
+</aside>
+
+<main>
+<header>
+  <h1 data-en="SoulDJ on Mac, step by step">SoulDJ en Mac, paso a paso</h1>
+  <p data-en="From zero to your first downloaded playlist. No previous knowledge needed: follow the steps in order and don't skip any. It takes about 10 minutes.">De cero a tu primera playlist descargada. No hace falta saber nada: sigue los pasos en orden y no te saltes ninguno. Son unos 10 minutos.</p>
+  <div class="need"><h3 data-en="Before you start you need">Antes de empezar necesitas</h3>
+    <ul>
+      <li data-en="A Mac with <b>macOS 12 Monterey or later</b> (step 1 tells you how to check).">Un Mac con <b>macOS 12 Monterey o posterior</b> (en el paso 1 ves cómo comprobarlo).</li>
+      <li data-en="Internet and your Mac's <b>password</b> (the one you use to log in): macOS will ask for it once.">Internet y la <b>contraseña de tu Mac</b> (la que usas al encenderlo): macOS te la pedirá una vez.</li>
+      <li data-en="Nothing else: no Soulseek account needed, SoulDJ creates one for you.">Nada más: no necesitas cuenta de Soulseek, SoulDJ te crea una.</li>
+    </ul>
+  </div>
+</header>
+
+<section class="step" id="mac">
+  <h2><span class="num">1</span><span data-en="Which Mac do I have?">¿Qué Mac tengo?</span></h2>
+  <p class="why" data-en="There are two versions of SoulDJ for Mac, one for each type of processor. If you download the wrong one, the icon appears crossed out and it won't open.">Hay dos versiones de SoulDJ para Mac, una para cada tipo de procesador. Si descargas la que no es, el icono aparece tachado y no abre.</p>
+  <ol class="do">
+    <li data-en="Click the <b>apple 🍎</b> (the Apple logo) in the top-left corner of the screen.">Pulsa la <b>manzana 🍎</b> (el logo de Apple) de la esquina superior izquierda de la pantalla.</li>
+    <li data-en="Click <span class='ui'>About This Mac</span>.">Pulsa <span class="ui">Acerca de este Mac</span>.</li>
+    <li data-en="Look at the line <b>Chip</b> or <b>Processor</b> and the <b>macOS</b> version:">Fíjate en la línea <b>Chip</b> o <b>Procesador</b> y en la versión de <b>macOS</b>:</li>
+  </ol>
+  <div class="mock"><div class="bar"><i></i><i></i><i></i><span data-en="About This Mac">Acerca de este Mac</span></div><div class="body">
+    <div class="row"><span data-en="Chip">Chip</span><b class="hl">Apple M2</b></div>
+    <div class="row"><span data-en="— or, on older Macs —">— o, en Mac más antiguos —</span><span></span></div>
+    <div class="row"><span data-en="Processor">Procesador</span><b class="hl">2,3 GHz Intel Core i9</b></div>
+    <div class="row"><span>macOS</span><b class="hl">Sequoia 15.1</b></div>
+  </div></div>
+  <div class="tip"><b>👉</b> <span data-en="If it says <b>«Chip Apple M…»</b> (M1, M2, M3, M4…) you need the <b>Apple Silicon</b> version. If it says <b>«Intel»</b> (i5, i7, i9…) you need the <b>Intel</b> version. Write it down for step 3.">Si pone <b>«Chip Apple M…»</b> (M1, M2, M3, M4…) necesitas la versión <b>Apple Silicon</b>. Si pone <b>«Intel»</b> (i5, i7, i9…), la versión <b>Intel</b>. Apúntalo para el paso 3.</span></div>
+  <div class="ojo"><b>⚠️</b> <span data-en="The macOS version must be <b>12 (Monterey), 13 (Ventura), 14 (Sonoma), 15 (Sequoia) or later</b>. If it's 11 (Big Sur) or older, SoulDJ won't work: update macOS first in 🍎 → System Settings → General → Software Update.">La versión de macOS tiene que ser <b>12 (Monterey), 13 (Ventura), 14 (Sonoma), 15 (Sequoia) o posterior</b>. Si es 11 (Big Sur) o anterior, SoulDJ no funcionará: actualiza antes en 🍎 → Ajustes del Sistema → General → Actualización de software.</span></div>
+</section>
+
+<section class="step" id="chrome">
+  <h2><span class="num">2</span><span data-en="Install Google Chrome">Instalar Google Chrome</span></h2>
+  <p class="why" data-en="SoulDJ opens inside Google Chrome, and the button that reads your playlists <b>only works in Chrome</b> (not in Safari). If you already have it, skip to step 3.">SoulDJ se abre dentro de Google Chrome, y el botón que lee tus playlists <b>solo funciona en Chrome</b> (no en Safari). Si ya lo tienes, salta al paso 3.</p>
+  <ol class="do">
+    <li data-en="Open Safari and go to <a href='https://www.google.com/chrome/'>google.com/chrome</a>. Click <span class='ui'>Download Chrome</span>.">Abre Safari y entra en <a href="https://www.google.com/chrome/">google.com/chrome</a>. Pulsa <span class="ui">Descargar Chrome</span>.</li>
+    <li data-en="When it finishes, open the <b>Downloads</b> folder (the arrow ⬇ at the top right of Safari, or in the Dock) and double-click <code>googlechrome.dmg</code>.">Cuando termine, abre la carpeta <b>Descargas</b> (la flecha ⬇ arriba a la derecha de Safari, o en el Dock) y haz doble clic en <code>googlechrome.dmg</code>.</li>
+    <li data-en="In the window that appears, drag the Chrome icon onto the <b>Applications</b> folder.">En la ventana que aparece, arrastra el icono de Chrome encima de la carpeta <b>Aplicaciones</b>.</li>
+    <li data-en="Open Chrome once (Launchpad or Applications → Google Chrome) and click <span class='ui'>Open</span> if it asks.">Abre Chrome una vez (Launchpad o Aplicaciones → Google Chrome) y pulsa <span class="ui">Abrir</span> si te pregunta.</li>
+  </ol>
+</section>
+
+<section class="step" id="descargar">
+  <h2><span class="num">3</span><span data-en="Download SoulDJ">Descargar SoulDJ</span></h2>
+  <p class="why" data-en="Click the button for your Mac (step 1). The file goes to your Downloads folder.">Pulsa el botón de tu Mac (paso 1). El archivo se guarda en tu carpeta Descargas.</p>
+  <a class="btn" href="https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-AppleSilicon.dmg">⬇ <span data-en="Apple Silicon (M1, M2, M3…)">Apple Silicon (M1, M2, M3…)</span></a>
+  <a class="btn alt" href="https://github.com/Rojopelos/souldj/releases/latest/download/SoulDJ-macOS-Intel.dmg">⬇ <span data-en="Intel (i5, i7, i9)">Intel (i5, i7, i9)</span></a>
+  <div class="tip"><b>💡</b> <span data-en="It weighs around 300 MB: it can take a couple of minutes. You'll see it finished when the ⬇ arrow in Chrome/Safari stops moving.">Pesa unos 300 MB: puede tardar un par de minutos. Sabrás que ha terminado cuando la flecha ⬇ de Chrome/Safari deje de moverse.</span></div>
+</section>
+
+<section class="step" id="instalar">
+  <h2><span class="num">4</span><span data-en="Install it">Instalarlo</span></h2>
+  <ol class="do">
+    <li data-en="Open your <b>Downloads</b> folder (Finder → Downloads) and <b>double-click</b> <code>SoulDJ-macOS-….dmg</code>.">Abre tu carpeta <b>Descargas</b> (Finder → Descargas) y haz <b>doble clic</b> en <code>SoulDJ-macOS-….dmg</code>.</li>
+    <li data-en="A window opens. <b>Drag the SoulDJ icon onto the Applications folder</b> (follow the arrow):">Se abre una ventana. <b>Arrastra el icono de SoulDJ encima de la carpeta Aplicaciones</b> (sigue la flecha):</li>
+  </ol>
+  <div class="mock dmgwin"><div class="bar"><i></i><i></i><i></i><span>SoulDJ</span></div><div class="body">
+    <div class="it"><div>🎧</div>SoulDJ</div><div class="arrow">➜</div><div class="it"><div>📁</div><span data-en="Applications">Aplicaciones</span></div>
+  </div></div>
+  <ol class="do" start="3">
+    <li data-en="Wait for the copy to finish (a few seconds).">Espera a que termine de copiarse (unos segundos).</li>
+    <li data-en="Close that window and, in the Finder sidebar, click the <b>⏏</b> next to <b>SoulDJ</b> to eject it. You can delete the .dmg from Downloads now.">Cierra esa ventana y, en la barra lateral del Finder, pulsa el <b>⏏</b> junto a <b>SoulDJ</b> para expulsarlo. Ya puedes borrar el .dmg de Descargas.</li>
+  </ol>
+  <div class="ojo"><b>⚠️</b> <span data-en="Don't open SoulDJ from inside the .dmg window: always from <b>Applications</b>. Otherwise it won't save your settings.">No abras SoulDJ desde la ventana del .dmg: siempre desde <b>Aplicaciones</b>. Si no, no guardará tu configuración.</span></div>
+</section>
+
+<section class="step" id="abrir">
+  <h2><span class="num">5</span><span data-en="Open it the first time (the important step)">Abrirlo la primera vez (el paso importante)</span></h2>
+  <p class="why" data-en="SoulDJ is free and isn't signed with a paid Apple certificate, so the first time macOS blocks it «for safety». It's normal: you only have to allow it once.">SoulDJ es gratuito y no está firmado con un certificado de pago de Apple, así que la primera vez macOS lo bloquea «por seguridad». Es normal: solo hay que permitirlo una vez.</p>
+  <ol class="do">
+    <li data-en="Open <b>Applications</b> (Finder → Applications) and <b>double-click SoulDJ</b>.">Abre <b>Aplicaciones</b> (Finder → Aplicaciones) y haz <b>doble clic en SoulDJ</b>.</li>
+    <li data-en="A warning like this appears. Click <span class='ui'>Done</span> (on older macOS: <span class='ui'>OK</span> or <span class='ui'>Cancel</span>). <b>Never «Move to Trash».</b>">Aparece un aviso como este. Pulsa <span class="ui">Hecho</span> (en macOS antiguos: <span class="ui">OK</span> o <span class="ui">Cancelar</span>). <b>Nunca «Trasladar a la papelera».</b></li>
+  </ol>
+  <div class="mock dialog"><div class="body">
+    <div class="ico">⚠️</div>
+    <p><b data-en="«SoulDJ» Not Opened">No se ha abierto «SoulDJ»</b></p>
+    <p style="font-size:12.5px;color:#444" data-en="Apple could not verify «SoulDJ» is free of malware that may harm your Mac or compromise your privacy.">Apple no ha podido verificar que «SoulDJ» no contenga software malicioso que pueda dañar el Mac o comprometer la privacidad.</p>
+    <span class="mbtn" data-en="Move to Trash">Trasladar a la papelera</span> <span class="mbtn blue ring" data-en="Done">Hecho</span>
+  </div></div>
+  <ol class="do" start="3">
+    <li data-en="Click the <b>apple 🍎</b> (the Apple logo) → <span class='ui'>System Settings</span>.">Pulsa la <b>manzana 🍎</b> (el logo de Apple) → <span class="ui">Ajustes del Sistema</span>.</li>
+    <li data-en="In the left column, click <span class='ui'>Privacy &amp; Security</span>.">En la columna de la izquierda, pulsa <span class="ui">Privacidad y seguridad</span>.</li>
+    <li data-en="<b>Scroll down</b> the right-hand side to the <b>Security</b> section. You'll see the SoulDJ message: click <span class='ui'>Open Anyway</span>.">Baja con la rueda del ratón por la parte derecha <b>hasta el final</b>, a la sección <b>Seguridad</b>. Verás el mensaje de SoulDJ: pulsa <span class="ui">Abrir igualmente</span>.</li>
+  </ol>
+  <div class="mock"><div class="bar"><i></i><i></i><i></i><span data-en="Privacy &amp; Security">Privacidad y seguridad</span></div><div class="body">
+    <p style="margin:0 0 6px"><b data-en="Security">Seguridad</b></p>
+    <p style="font-size:13px;margin:0 0 8px" data-en="«SoulDJ» was blocked to protect your Mac.">Se ha bloqueado «SoulDJ» para proteger el Mac.</p>
+    <span class="mbtn ring" data-en="Open Anyway">Abrir igualmente</span>
+  </div></div>
+  <ol class="do" start="6">
+    <li data-en="Type your Mac's <b>password</b> (or use Touch ID) and confirm.">Escribe la <b>contraseña de tu Mac</b> (o usa Touch ID) y confirma.</li>
+    <li data-en="Open SoulDJ again from Applications. One last warning appears: click <span class='ui'>Open</span>. Done! From now on it opens normally.">Vuelve a abrir SoulDJ desde Aplicaciones. Sale un último aviso: pulsa <span class="ui">Abrir</span>. ¡Listo! A partir de ahora se abre normal.</li>
+  </ol>
+  <div class="tip"><b>💡</b> <span data-en="If macOS asks <b>«Do you want the application SoulDJ to accept incoming network connections?»</b> click <span class='ui'>Allow</span>: it's what lets it download music.">Si macOS pregunta <b>«¿Quieres que la aplicación SoulDJ acepte conexiones de red entrantes?»</b>, pulsa <span class="ui">Permitir</span>: es lo que le deja descargar música.</span></div>
+  <div class="tip"><b>💡</b> <span data-en="On macOS 12, 13 and 14 there's a shortcut: in Applications, <b>right-click</b> (or Control + click) SoulDJ → <span class='ui'>Open</span> → <span class='ui'>Open</span>.">En macOS 12, 13 y 14 hay un atajo: en Aplicaciones, <b>clic derecho</b> (o Control + clic) sobre SoulDJ → <span class="ui">Abrir</span> → <span class="ui">Abrir</span>.</span></div>
+  <div class="ojo"><b>⚠️</b> <span data-en="Don't see «Open Anyway»? Open SoulDJ once more and click <span class='ui'>Done</span> again, then go back to Privacy &amp; Security: the button only appears for about an hour after the warning.">¿No ves «Abrir igualmente»? Abre SoulDJ una vez más y vuelve a pulsar <span class="ui">Hecho</span>, y luego regresa a Privacidad y seguridad: el botón solo aparece durante una hora después del aviso.</span></div>
+</section>
+
+<section class="step" id="cuenta">
+  <h2><span class="num">6</span><span data-en="Your Soulseek account">Tu cuenta de Soulseek</span></h2>
+  <p class="why" data-en="SoulDJ opens in a Chrome window. The first time it asks for a Soulseek account (it's free and is created just by logging in).">SoulDJ se abre en una ventana de Chrome. La primera vez te pide una cuenta de Soulseek (es gratis y se crea sola al entrar).</p>
+  <ol class="do">
+    <li data-en="In the <b>Your Soulseek account</b> window, click <span class='ui'>🎲 Generate username and password</span>.">En la ventana <b>Tu cuenta de Soulseek</b>, pulsa <span class="ui">🎲 Generar usuario y contraseña</span>.</li>
+    <li data-en="<b>Write down</b> the username and password somewhere safe (a note on your phone is fine).">Apunta el usuario y la contraseña en un sitio seguro (una nota en el móvil vale).</li>
+    <li data-en="Click <span class='ui'>Save</span> and then <span class='ui'>Test connection</span>: you should see a green ✔.">Pulsa <span class="ui">Guardar</span> y luego <span class="ui">Probar conexión</span>: debería salir un ✔ verde.</li>
+  </ol>
+  <div class="tip"><b>💡</b> <span data-en="If you already use Soulseek, it's better to create a new account just for SoulDJ instead of using yours.">Si ya usas Soulseek, mejor crea una cuenta nueva solo para SoulDJ en vez de usar la tuya.</span></div>
+</section>
+
+<section class="step" id="barra">
+  <h2><span class="num">7</span><span data-en="Show Chrome's bookmarks bar">Mostrar la barra de marcadores de Chrome</span></h2>
+  <p class="why" data-en="Chrome hides it by default and we need it to put the SoulDJ button there. It's the strip under the address bar.">Chrome la oculta por defecto y la necesitamos para poner ahí el botón de SoulDJ. Es la franja que hay debajo de la barra de direcciones.</p>
+  <ol class="do">
+    <li data-en="Open a <b>normal Chrome window</b>: click the Chrome icon in the Dock (or Launchpad → Google Chrome). If it's already open, press <span class='k'>⌘</span> + <span class='k'>N</span>.">Abre una <b>ventana normal de Chrome</b>: pulsa el icono de Chrome en el Dock (o Launchpad → Google Chrome). Si ya estaba abierto, pulsa <span class="k">⌘</span> + <span class="k">N</span>.</li>
+    <li data-en="Press these three keys at the same time: <span class='k'>⌘</span> + <span class='k'>⇧ Shift</span> + <span class='k'>B</span>.">Pulsa a la vez estas tres teclas: <span class="k">⌘</span> + <span class="k">⇧ Mayúsculas</span> + <span class="k">B</span>.</li>
+    <li data-en="Or with the mouse: in the top menu of the screen, <span class='ui'>Bookmarks</span> → <span class='ui'>Always Show Bookmarks Bar</span>.">O con el ratón: en el menú de arriba de la pantalla, <span class="ui">Marcadores</span> → <span class="ui">Mostrar siempre la barra de marcadores</span>.</li>
+  </ol>
+  <div class="mock chrome"><div class="tabs"><i style="width:12px;height:12px;border-radius:50%;background:#ff5f57;display:inline-block"></i><i style="width:12px;height:12px;border-radius:50%;background:#febc2e;display:inline-block"></i><i style="width:12px;height:12px;border-radius:50%;background:#28c840;display:inline-block"></i></div>
+    <div class="addr"><span>‹ › ⟳</span><div>open.spotify.com/playlist/…</div></div>
+    <div class="bmbar"><span>📁 Gmail</span><span>📁 YouTube</span><span class="new">📥 SoulDJ</span><span style="color:#f5c542" data-en="← this is the bookmarks bar">← esta es la barra de marcadores</span></div>
+    <div class="page" data-en="(page content)">(contenido de la página)</div>
+  </div>
+  <div class="ok"><b>✔</b> <span data-en="You'll know it worked because a strip appears under the address bar (it may be empty or say «Import bookmarks»).">Sabrás que ha funcionado porque aparece una franja debajo de la barra de direcciones (puede estar vacía o decir «Importar marcadores»).</span></div>
+</section>
+
+<section class="step" id="boton">
+  <h2><span class="num">8</span><span data-en="Put the SoulDJ button in the bar">Poner el botón de SoulDJ en la barra</span></h2>
+  <p class="why" data-en="It's done once. The SoulDJ window itself has no bookmarks bar, so we open SoulDJ in the normal Chrome window.">Se hace una sola vez. La propia ventana de SoulDJ no tiene barra de marcadores, así que abrimos SoulDJ en la ventana normal de Chrome.</p>
+  <ol class="do">
+    <li data-en="In the SoulDJ window, click the <span class='ui'>Track sources</span> tab and then the <span class='ui'>🎧 Playlist</span> tile.">En la ventana de SoulDJ, pulsa la pestaña <span class="ui">Origen de las pistas</span> y luego el recuadro <span class="ui">🎧 Playlist</span>.</li>
+    <li data-en="Click the blue box's button <span class='ui'>🌐 Open SoulDJ in Chrome</span>. SoulDJ opens in a normal Chrome window (with the bar from step 7). <br><small>Or type <code>http://127.0.0.1:8765</code> in Chrome's address bar and press Enter.</small>">Pulsa el botón del recuadro azul <span class="ui">🌐 Abrir SoulDJ en Chrome</span>. SoulDJ se abre en una ventana normal de Chrome (con la barra del paso 7). <br><small>O escribe <code>http://127.0.0.1:8765</code> en la barra de direcciones de Chrome y pulsa Intro.</small></li>
+    <li data-en="In that window, go to <span class='ui'>Track sources</span> → <span class='ui'>🎧 Playlist</span> again: the box should now be <b>green</b>.">En esa ventana, ve otra vez a <span class="ui">Origen de las pistas</span> → <span class="ui">🎧 Playlist</span>: ahora el recuadro debería salir en <b>verde</b>.</li>
+    <li data-en="<b>Click and hold</b> the green <span class='ui'>📥 SoulDJ</span> button, <b>drag it</b> up to the bookmarks bar and <b>let go</b> there.">Haz <b>clic y mantén pulsado</b> el botón verde <span class="ui">📥 SoulDJ</span>, <b>arrástralo</b> hasta la barra de marcadores y <b>suéltalo</b> ahí.</li>
+  </ol>
+  <div class="ok"><b>✔</b> <span data-en="You'll see <b>📥 SoulDJ</b> in the bar (as in the picture in step 7). If you clicked it instead of dragging it, nothing happens: try dragging again.">Verás <b>📥 SoulDJ</b> en la barra (como en el dibujo del paso 7). Si lo pulsaste en vez de arrastrarlo, no pasa nada: vuelve a intentarlo arrastrando.</span></div>
+</section>
+
+<section class="step" id="playlist">
+  <h2><span class="num">9</span><span data-en="Your first playlist">Tu primera playlist</span></h2>
+  <ol class="do">
+    <li data-en="In that same Chrome window, open a playlist: for example on <a href='https://open.spotify.com'>open.spotify.com</a> (also Beatport, Apple Music, YouTube Music, Deezer, Tidal, SoundCloud, Amazon Music, Billboard or 1001Tracklists). <b>Wait until the songs appear.</b>">En esa misma ventana de Chrome, abre una playlist: por ejemplo en <a href="https://open.spotify.com">open.spotify.com</a> (también Beatport, Apple Music, YouTube Music, Deezer, Tidal, SoundCloud, Amazon Music, Billboard o 1001Tracklists). <b>Espera a que salgan las canciones.</b></li>
+    <li data-en="Click <span class='ui'>📥 SoulDJ</span> in the bookmarks bar. A small window says «Reading tracks…»: <b>don't touch the page</b> while it scrolls down by itself.">Pulsa <span class="ui">📥 SoulDJ</span> en la barra de marcadores. Se abre una ventanita que dice «Leyendo temas…»: <b>no toques la página</b> mientras baja sola.</li>
+    <li data-en="SoulDJ opens with the songs in the box. Check the list name and click <span class='ui'>Create list</span>.">Se abre SoulDJ con las canciones en el recuadro. Revisa el nombre de la lista y pulsa <span class="ui">Crear lista</span>.</li>
+    <li data-en="You go to the <span class='ui'>Download area</span>. Click the blue button <span class='ui'>⬇ Download originals</span>.">Pasas al <span class="ui">Área de descargas</span>. Pulsa el botón azul <span class="ui">⬇ Descargar originales</span>.</li>
+    <li data-en="Wait: each song goes through «searching» → «downloading» → <b style='color:#3fd07a'>downloaded</b>. When the button turns green «✔ Process finished», it's done.">Espera: cada canción pasa por «buscando» → «descargando» → <b style="color:#3fd07a">descargado</b>. Cuando el botón se ponga verde «✔ Proceso terminado», ya está.</li>
+  </ol>
+  <div class="tip"><b>💡</b> <span data-en="Some songs aren't on Soulseek or their owner is busy: they show in red. Hover over the red text to see why, and use <span class='ui'>🔎 Search manually</span> to try with other words.">Algunas canciones no están en Soulseek o su dueño está ocupado: salen en rojo. Pasa el ratón por encima del texto rojo para ver el motivo, y usa <span class="ui">🔎 Buscar a mano</span> para probar con otras palabras.</span></div>
+</section>
+
+<section class="step" id="musica">
+  <h2><span class="num">10</span><span data-en="Where's my music?">¿Dónde está mi música?</span></h2>
+  <ol class="do">
+    <li data-en="In SoulDJ, click <span class='ui'>📁 Open downloads</span>: the folder opens in Finder.">En SoulDJ, pulsa <span class="ui">📁 Abrir descargas</span>: se abre la carpeta en el Finder.</li>
+    <li data-en="By default it's <b>Music → SoulDJ</b>, with one folder per list. You can change it with <span class='ui'>Browse…</span>.">Por defecto es <b>Música → SoulDJ</b>, con una carpeta por lista. Puedes cambiarla con <span class="ui">Examinar…</span>.</li>
+    <li data-en="To take it to Rekordbox, Serato or Traktor, drag that folder into your program: BPM, key and stars are already in the files.">Para llevarla a Rekordbox, Serato o Traktor, arrastra esa carpeta a tu programa: el BPM, el tono y las estrellas ya van dentro de los archivos.</li>
+  </ol>
+</section>
+
+<section class="step" id="diario">
+  <h2><span class="num">11</span><span data-en="Day to day">El día a día</span></h2>
+  <ul>
+    <li data-en="<b>Open SoulDJ:</b> Launchpad or Applications → SoulDJ. Tip: when it's open, right-click its icon in the Dock → Options → <span class='ui'>Keep in Dock</span>.">
+      <b>Abrir SoulDJ:</b> Launchpad o Aplicaciones → SoulDJ. Truco: cuando esté abierto, clic derecho en su icono del Dock → Opciones → <span class="ui">Mantener en el Dock</span>.</li>
+    <li data-en="<b>New playlist:</b> open it in Chrome and click <b>📥 SoulDJ</b> (steps 9.1 to 9.5). The button stays in the bar forever.">
+      <b>Nueva playlist:</b> ábrela en Chrome y pulsa <b>📥 SoulDJ</b> (pasos 9.1 a 9.5). El botón se queda en la barra para siempre.</li>
+    <li data-en="<b>Close SoulDJ:</b> close its window. If something is still downloading, it continues the next time you open it (button «▶ Resume»).">
+      <b>Cerrar SoulDJ:</b> cierra su ventana. Si algo seguía descargando, continúa la próxima vez que lo abras (botón «▶ Continuar»).</li>
+    <li data-en="<b>Updates:</b> download the new .dmg from the website and repeat step 4 (replace the old one). Your lists and settings are kept.">
+      <b>Actualizar:</b> descarga el .dmg nuevo desde la web y repite el paso 4 (sustituye el antiguo). Tus listas y ajustes se conservan.</li>
+  </ul>
+</section>
+
+<section class="step" id="problemas">
+  <h2><span class="num">?</span><span data-en="Problems and solutions">Problemas y soluciones</span></h2>
+  <details class="prob"><summary data-en="The SoulDJ icon is crossed out / «isn't supported on this Mac»">El icono de SoulDJ está tachado / «no es compatible con este Mac»</summary>
+    <p data-en="You downloaded the version for the other processor. Go back to step 1, check whether your Mac is Apple or Intel, delete SoulDJ from Applications (drag it to the Trash) and install the right one.">Descargaste la versión del otro procesador. Vuelve al paso 1, mira si tu Mac es Apple o Intel, borra SoulDJ de Aplicaciones (arrástralo a la Papelera) e instala el bueno.</p></details>
+  <details class="prob"><summary data-en="«SoulDJ is damaged and can't be opened»">«SoulDJ está dañado y no se puede abrir»</summary>
+    <p data-en="It isn't damaged: it's macOS's block being stricter. Open the <b>Terminal</b> app (⌘ + Space, type «Terminal», Enter), paste this line and press Enter. Then open SoulDJ again.">No está dañado: es el bloqueo de macOS más estricto. Abre la app <b>Terminal</b> (⌘ + Espacio, escribe «Terminal», Intro), pega esta línea y pulsa Intro. Luego vuelve a abrir SoulDJ.</p>
+    <pre>xattr -dr com.apple.quarantine /Applications/SoulDJ.app</pre></details>
+  <details class="prob"><summary data-en="I don't see «Open Anyway» in Privacy &amp; Security">No veo «Abrir igualmente» en Privacidad y seguridad</summary>
+    <p data-en="Scroll right to the bottom of the window. If it isn't there, open SoulDJ again (warning → Done) and go back immediately: it only appears for a while after the warning. You can also use the Terminal solution above.">Baja hasta el final de la ventana. Si no está, abre SoulDJ otra vez (aviso → Hecho) y vuelve enseguida: solo aparece un rato después del aviso. También puedes usar la solución de Terminal de arriba.</p></details>
+  <details class="prob"><summary data-en="The 📥 SoulDJ button does nothing">El botón 📥 SoulDJ no hace nada</summary>
+    <p data-en="Check that: 1) you're in <b>Google Chrome</b> (not Safari), 2) the playlist page has finished loading and you see the songs, 3) SoulDJ is open. If you're on a page from another site, it'll tell you it doesn't work there.">Comprueba que: 1) estás en <b>Google Chrome</b> (no en Safari), 2) la página de la playlist ha terminado de cargar y ves las canciones, 3) SoulDJ está abierto. Si estás en una página de otra web, te avisará de que ahí no funciona.</p></details>
+  <details class="prob"><summary data-en="«Soulseek isn't responding»">«Soulseek no responde»</summary>
+    <p data-en="The Soulseek server isn't answering (it can be down for a while, or limit your connection if there were too many logins). SoulDJ pauses on its own and retries; you don't have to do anything. If it lasts hours, restart your router.">El servidor de Soulseek no contesta (puede estar caído un rato o limitar tu conexión si hubo demasiadas entradas). SoulDJ hace una pausa solo y lo reintenta; no tienes que hacer nada. Si dura horas, reinicia el router.</p></details>
+  <details class="prob"><summary data-en="Uninstall SoulDJ">Desinstalar SoulDJ</summary>
+    <p data-en="Drag SoulDJ from Applications to the Trash. Your settings are in the <b>SoulDJ</b> folder of your user (Finder → Go → Home) and the music in Music → SoulDJ: delete them if you don't want them.">Arrastra SoulDJ de Aplicaciones a la Papelera. Tu configuración está en la carpeta <b>SoulDJ</b> de tu usuario (Finder → Ir → Inicio) y la música en Música → SoulDJ: bórralas si no las quieres.</p></details>
+  <p data-en="Still stuck? Write to <a href='mailto:just.a.dj@gmail.com'>just.a.dj@gmail.com</a> with a screenshot (⌘ + ⇧ + 4 and select the area).">¿Sigues atascado? Escribe a <a href="mailto:just.a.dj@gmail.com">just.a.dj@gmail.com</a> con una captura (<span class="k">⌘</span> + <span class="k">⇧</span> + <span class="k">4</span> y selecciona la zona).</p>
+</section>
+</main>
+</div>
+<footer><b class="logo" style="font-size:16px"><span>Soul</span>DJ</b> · <a href="index.html" data-en="Website">Web</a> · <a href="https://github.com/Rojopelos/souldj">GitHub</a> · <span data-en="made by">creado por</span> <b>Just a DJ</b></footer>
+<script>
+  const ES = new Map();
+  function setLang(l){
+    document.documentElement.lang = l;
+    document.querySelectorAll("[data-en]").forEach(el => { if (!ES.has(el)) ES.set(el, el.innerHTML); el.innerHTML = l === "en" ? el.dataset.en : ES.get(el); });
+    document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
+    try { localStorage.setItem("souldj_lang", l); } catch(e) {}
+  }
+  document.querySelectorAll(".lang button").forEach(b => b.onclick = () => setLang(b.dataset.l));
+  let lang = "es"; try { lang = localStorage.getItem("souldj_lang") || (/^es\b/i.test(navigator.language || "es") ? "es" : "en"); } catch(e) {}
+  setLang(lang);
+</script>
+</body>
+</html>

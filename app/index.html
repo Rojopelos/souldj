@@ -28,6 +28,8 @@
   footer { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--panel); border-top:1px solid var(--line);
            padding:7px 18px; display:flex; align-items:center; gap:16px; font-size:13px; color:var(--muted); }
   footer .status { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  footer .speedchip { white-space:nowrap; font:600 12.5px ui-monospace, "JetBrains Mono", monospace; color:var(--ok); background:#10241a; border:1px solid #1f5a39; border-radius:999px; padding:1px 10px; margin:0 12px; }
+  footer .speedchip:empty { display:none; }
   .sp, .bar.sp { margin:0 0 14px; }
   .resume { display:none; align-items:center; gap:10px; border-color:var(--warn); margin:0 0 14px; padding:12px 16px; }
   .resume b { flex:1; }
@@ -1446,7 +1448,8 @@ function render(){
 async function refresh(){
   S = await api("/api/estado");
   const an = S.analisis||{}; const antxt = (an.cola||an.actual) ? ` · 🎚 analizando${an.cola?" ("+an.cola+" en cola)":""}` : "";
-  $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola${S.speed?" · ⬇ "+fmtSpeed(S.speed):""}` : ((S.listas||[]).length ? "Listo · " + (S.listas.length===1 ? S.listas[0].replace(/\.csv$/i,"") : S.listas.length+" listas") : "Sin listas en descargas")) + antxt;
+  { const fs = $("foot_speed"); const txt = (S.bajando || S.speed) ? `⬇ ${fmtSpeed(S.speed||0)}${S.bajando?` · ${S.bajando} ${S.bajando===1?"tema":"temas"}`:""}` : ""; if (fs.textContent !== txt) fs.textContent = txt; }
+  $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola` : ((S.listas||[]).length ? "Listo · " + (S.listas.length===1 ? S.listas[0].replace(/\.csv$/i,"") : S.listas.length+" listas") : "Sin listas en descargas")) + antxt;
   const a = document.activeElement;
   if (!a || a.type==="checkbox" || !["INPUT","TEXTAREA","SELECT"].includes(a.tagName)) render();
 }
@@ -1460,6 +1463,6 @@ window.addEventListener("resize", medirAlturas); setTimeout(medirAlturas, 50);
 function poll(){ refresh().finally(()=>setTimeout(poll, S.busy?1500:4000)); }
 init();
 </script>
-<footer><span class="status" id="status">—</span><span id="foot_ver" class="muted"></span></footer>
+<footer><span class="status" id="status">—</span><span id="foot_speed" class="speedchip" title="Velocidad de descarga ahora mismo (todas las descargas juntas)"></span><span id="foot_ver" class="muted"></span></footer>
 </body>
 </html>

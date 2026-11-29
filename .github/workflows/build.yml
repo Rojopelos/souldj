@@ -141,11 +141,24 @@ jobs:
             & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" packaging/souldj.iss
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup ha fallado" }
           } elseif ($IsMacOS) {
+            # .dmg con fondo e instrucciones: cómo abrir una app no firmada (Privacidad y seguridad → Abrir igualmente)
             New-Item -ItemType Directory dmg -Force | Out-Null
             Copy-Item -Recurse dist/SoulDJ.app dmg/
-            ln -s /Applications dmg/Aplicaciones
-            hdiutil create -volname "SoulDJ" -srcfolder dmg -ov -format UDZO "Output/${{ matrix.dmg }}"
-            if ($LASTEXITCODE -ne 0) { throw "hdiutil ha fallado" }
+            Copy-Item packaging/macos/LEEME.txt "dmg/LÉEME - Cómo abrir SoulDJ.txt"
+            tiffutil -cathidpicheck packaging/macos/dmg-fondo.png packaging/macos/dmg-fondo@2x.png -out dmg-fondo.tiff
+            brew install create-dmg
+            create-dmg --volname "SoulDJ" --background dmg-fondo.tiff --window-pos 200 120 --window-size 660 440 `
+              --icon-size 96 --text-size 12 --icon "SoulDJ.app" 150 188 --app-drop-link 510 188 `
+              --icon "LÉEME - Cómo abrir SoulDJ.txt" 600 64 --hide-extension "SoulDJ.app" --no-internet-enable `
+              "Output/${{ matrix.dmg }}" dmg/
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path "Output/${{ matrix.dmg }}")) {
+              # si el maquetado con Finder falla en el runner, se hace el .dmg sencillo (con el LÉEME dentro)
+              Write-Host "create-dmg ha fallado; se crea el .dmg sencillo"
+              Remove-Item "Output/${{ matrix.dmg }}" -ErrorAction SilentlyContinue
+              ln -s /Applications dmg/Aplicaciones
+              hdiutil create -volname "SoulDJ" -srcfolder dmg -ov -format UDZO "Output/${{ matrix.dmg }}"
+              if ($LASTEXITCODE -ne 0) { throw "hdiutil ha fallado" }
+            }
           } else {
             Copy-Item packaging/linux/* dist/SoulDJ/
             chmod +x dist/SoulDJ/instalar.sh dist/SoulDJ/SoulDJ

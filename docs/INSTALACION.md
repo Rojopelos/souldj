@@ -47,8 +47,14 @@ Desde [Releases](https://github.com/Rojopelos/souldj/releases/latest):
 ## Instalar en macOS
 
 1. Abre el **.dmg** de tu Mac (Apple Silicon o Intel) y arrastra **SoulDJ** a **Aplicaciones**.
-2. La primera vez, en Aplicaciones, haz **clic derecho sobre SoulDJ → Abrir → Abrir** (la app no está firmada por
-   Apple). Si macOS sigue bloqueándola: *Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente*.
+2. La primera vez macOS la bloquea, porque la app no está firmada por Apple (la ventana del .dmg y el archivo
+   «LÉEME - Cómo abrir SoulDJ.txt» lo recuerdan):
+   1. Abre SoulDJ desde Aplicaciones y, en el aviso, pulsa **Hecho** (no «Trasladar a la papelera»).
+   2. Ve a ** → Ajustes del Sistema → Privacidad y seguridad**, baja hasta «Seguridad» y pulsa **Abrir igualmente**.
+   3. Confirma con tu contraseña y vuelve a abrir SoulDJ (**Abrir**). Solo hace falta una vez.
+
+   En macOS 14 Sonoma o anterior también vale *clic derecho sobre SoulDJ → Abrir → Abrir*. Si aun así no abre, en
+   Terminal: `xattr -dr com.apple.quarantine /Applications/SoulDJ.app`.
 3. Tus datos, la cuenta y Sockseek se guardan en `~/SoulDJ`.
 4. La skill de IA se instala desde la propia app (*Origen → IA → Instalar skill*). Claude Code:
    `curl -fsSL https://claude.ai/install.sh | bash`.

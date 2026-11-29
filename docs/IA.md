@@ -53,7 +53,7 @@ En **Origen → IA → Estado de la IA**, la app consulta `GET /api/ia_estado`:
 | Comprobación | Cómo se detecta |
 | --- | --- |
 | Claude Code instalado | `claude` en el PATH, o `%USERPROFILE%\.local\bin\claude.exe`, o `%APPDATA%\npm\claude.cmd`; versión con `claude --version` |
-| Sesión iniciada | Existe `%USERPROFILE%\.claude\.credentials.json` o la variable `ANTHROPIC_API_KEY` (comprobación orientativa) |
+| Sesión iniciada | `claude auth status` devuelve `loggedIn: true`. En versiones antiguas sin ese comando, se mira `~/.claude/.credentials.json`, `~/.claude.json` o `ANTHROPIC_API_KEY` |
 | Skill instalada | Existe `%USERPROFILE%\.claude\skills\souldj-listas\SKILL.md` |
 
 Si falta la skill, el botón **Instalar skill** (`POST /api/ia_instalar_skill`) la copia desde `skill\` de la carpeta
@@ -73,6 +73,10 @@ funciona desde la app de escritorio de Claude si le das acceso a la carpeta y su
 *Ajustes → Capacidades → Skills*.
 
 ## Costes
+
+Si no hay sesión, al pulsar **⚡ Generar con Claude** (o si Claude responde «Not logged in») se abre la ventana
+**Inicia sesión en Claude**: el botón *Iniciar sesión* lanza `claude auth login` en una consola, que abre el navegador.
+La ventana se cierra sola al detectar la sesión y la petición se genera a continuación.
 
 La generación usa tu plan de Claude (Pro/Max) o tus créditos de API, según cómo hayas iniciado sesión en Claude Code.
 Una lista de 5 años × 20 temas implica varias decenas de búsquedas web.

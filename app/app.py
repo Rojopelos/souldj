@@ -1320,6 +1320,22 @@ def deep_find_claude(limit_s=15):
     return None
 
 
+def claude_auth_status(exe):
+    """Estado real de la sesión con `claude auth status` (JSON). None si esta versión no lo admite."""
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "auth", "status"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
+                             creationflags=0x08000000 if os.name == "nt" else 0)
+        txt = decode(out.stdout or b"")
+        d = json.JSONDecoder().raw_decode(txt, txt.index("{"))[0] if "{" in txt else {}
+        if "loggedIn" in d:
+            return {"logged": bool(d["loggedIn"]), "cuenta": d.get("email") or d.get("account") or d.get("authMethod")}
+    except Exception:
+        pass
+    return None
+
+
 def claude_logged_in():
     home = os.path.expanduser("~")
     if os.environ.get("ANTHROPIC_API_KEY") or os.path.exists(os.path.join(home, ".claude", ".credentials.json")):
@@ -1341,12 +1357,16 @@ def ia_estado():
             ver = decode(out.stdout).strip().splitlines()[0][:60] if out.stdout else None
         except Exception:
             ver = None
+    st = claude_auth_status(exe)
+    sesion = st["logged"] if st else claude_logged_in()
+    cuenta = st.get("cuenta") if st and st["logged"] else None
     home = os.path.expanduser("~")
     buscado = ["PATH"] + [f.replace(home, "~") for f in claude_candidates()[:6]]
     return {"claude": bool(exe), "ruta": exe, "version": ver,
             "skill": os.path.exists(os.path.join(SKILL_INSTALLED, "SKILL.md")),
             "skill_incluida": os.path.exists(os.path.join(SKILL_BUNDLED, "SKILL.md")),
-            "sesion": claude_logged_in(), "ruta_skill": SKILL_INSTALLED, "buscado": buscado}
+            "sesion": sesion, "cuenta": cuenta, "sesion_real": st is not None,
+            "ruta_skill": SKILL_INSTALLED, "buscado": buscado}
 
 
 def ia_instalar_skill():
@@ -1356,6 +1376,29 @@ def ia_instalar_skill():
     if os.path.exists(SKILL_INSTALLED):
         shutil.rmtree(SKILL_INSTALLED)
     shutil.copytree(SKILL_BUNDLED, SKILL_INSTALLED)
+
+
+def ia_login():
+    """Abre una ventana de consola con `claude auth login`: Claude abre el navegador para iniciar sesión."""
+    exe = find_claude()
+    if not exe:
+        raise ValueError("No encuentro Claude Code. Instálalo primero.")
+    if os.name == "nt":
+        title = "Claude Code - iniciar sesion"
+        subprocess.Popen('start "%s" cmd /c ""%s" auth login & echo. & echo Ya puedes cerrar esta ventana y volver a SoulDJ. & pause"'
+                         % (title, exe), shell=True, cwd=BASE_DIR)
+    elif sys.platform == "darwin":
+        subprocess.Popen(["osascript", "-e", 'tell application "Terminal" to do script "\"%s\" auth login"' % exe])
+    else:
+        for term in (["x-terminal-emulator", "-e"], ["gnome-terminal", "--"], ["konsole", "-e"], ["xterm", "-e"]):
+            if shutil.which(term[0]):
+                subprocess.Popen(term + [exe, "auth", "login"])
+                break
+        else:
+            raise ValueError("Abre una terminal y ejecuta: claude auth login")
+
+
+LOGIN_ERRORS = ("not logged in", "please run /login", "invalid api key", "oauth token has expired", "authentication_error")
 
 
 def ia_generar(fichero):
@@ -1385,6 +1428,8 @@ def ia_generar(fichero):
                 pass
             job["salida"] = result[-4000:]
             job["estado"] = "hecha" if p.returncode == 0 else "error"
+            if job["estado"] == "error" and any(k in out.lower() for k in LOGIN_ERRORS):
+                job["login"] = True
         except subprocess.TimeoutExpired:
             job["estado"], job["salida"] = "error", "Claude tardó más de una hora; se ha cancelado."
         except Exception as e:
@@ -1558,6 +1603,7 @@ class Handler(BaseHTTPRequestHandler):
                         j = IA_JOBS.get(f)
                         if j:
                             d["ia"] = {k: j[k] for k in ("estado", "salida", "coste")}
+                            d["ia"]["login"] = bool(j.get("login"))
                             d["ia"]["segundos"] = int((j["fin"] or time.time()) - j["inicio"])
                         out.append(d)
                     except Exception:
@@ -1696,6 +1742,12 @@ class Handler(BaseHTTPRequestHandler):
                 json_response(self, {"ok": True, "estado": ia_estado()})
             except Exception as e:
                 json_response(self, {"error": str(e)})
+        elif p == "/api/ia_login":
+            try:
+                ia_login()
+                json_response(self, {"ok": True})
+            except Exception as e:
+                json_response(self, {"error": str(e)})
         elif p == "/api/ia_generar":
             f = os.path.basename(b.get("fichero", ""))
             st = ia_estado()
@@ -1703,6 +1755,8 @@ class Handler(BaseHTTPRequestHandler):
                 return json_response(self, {"error": "No encuentro Claude Code en este PC."})
             if not st["skill"]:
                 return json_response(self, {"error": "Falta instalar la skill souldj-listas."})
+            if st["sesion_real"] and not st["sesion"]:
+                return json_response(self, {"error": "No has iniciado sesión en Claude Code.", "login": True})
             if not os.path.isfile(os.path.join(REQ_DIR, f)):
                 return json_response(self, {"error": "No existe la petición."})
             if IA_JOBS.get(f, {}).get("estado") == "generando":

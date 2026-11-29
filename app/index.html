@@ -110,6 +110,23 @@
   </div>
   <div class="right"><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><span class="status" id="status">—</span></div>
 </header>
+<div id="claude_login" style="display:none; position:fixed; inset:0; z-index:51; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
+  <div class="card" style="width:480px; max-width:92vw">
+    <h2 style="font-size:18px">🤖 Inicia sesión en Claude</h2>
+    <p class="muted" style="margin-top:0">Para que Claude genere las listas, Claude Code necesita tu cuenta de Claude (Pro o Max). Solo hay que hacerlo una vez.</p>
+    <ol class="muted" style="padding-left:18px; margin:8px 0 14px">
+      <li>Pulsa <b>Iniciar sesión</b>: se abre una ventana negra y después tu navegador.</li>
+      <li>Entra con tu cuenta de Claude y pulsa <b>Autorizar</b>.</li>
+      <li>Vuelve aquí: esta ventana se cierra sola en cuanto detecte la sesión.</li>
+    </ol>
+    <div id="cl_msg" class="muted" style="min-height:20px; margin-bottom:10px"></div>
+    <div class="bar" style="justify-content:flex-end">
+      <button class="small" onclick="cerrarClaudeLogin()">Cancelar</button>
+      <button class="small" onclick="claudeLoginComprobar()">↻ Ya he iniciado sesión</button>
+      <button class="small primary" onclick="claudeLoginAbrir()">Iniciar sesión</button>
+    </div>
+  </div>
+</div>
 <div id="login" style="display:none; position:fixed; inset:0; z-index:50; background:rgba(5,8,12,.85); align-items:center; justify-content:center">
   <div class="card" style="width:460px; max-width:92vw">
     <h2 style="font-size:18px">🔑 Tu cuenta de Soulseek</h2>
@@ -449,7 +466,7 @@ async function iaComprobar(forzar){
   const ck = (ok, txt, fix) => `<div>${ok?'<span class="ok">✔</span>':'<span class="err">✖</span>'} ${txt}${!ok&&fix?` <span class="muted">— ${fix}</span>`:""}</div>`;
   $("ia_checks").innerHTML =
     ck(s.claude, s.claude?`Claude Code instalado${s.version?" ("+esc(s.version)+")":""} <span class="muted">· ${esc(s.ruta)}</span>`:"Claude Code no encontrado", "instálalo (ver abajo) o indica dónde está el ejecutable") +
-    ck(s.sesion, s.sesion?"Cuenta de Claude detectada en este PC":"Sin cuenta de Claude detectada", "abre una terminal, escribe claude e inicia sesión") +
+    ck(s.sesion, s.sesion?`Sesión iniciada en Claude Code${s.cuenta?" ("+esc(s.cuenta)+")":""}`:"Sin sesión en Claude Code", `<a href="#" onclick="mostrarClaudeLogin();return false">inicia sesión</a>`) +
     ck(s.skill, s.skill?"Skill souldj-listas instalada":"Skill souldj-listas sin instalar", s.skill_incluida?"pulsa Instalar skill":"reinstala SoulDJ");
   $("ia_btn_skill").style.display = (!s.skill && s.skill_incluida) ? "" : "none";
   $("ia_ruta_box").style.display = s.claude ? "none" : "";
@@ -459,9 +476,35 @@ async function iaComprobar(forzar){
   cargarPeticiones();
   return s;
 }
+// --- sesión de Claude Code
+const CL = { timer:null, pendiente:null };
+function mostrarClaudeLogin(fichero){
+  CL.pendiente = fichero || CL.pendiente;
+  $("cl_msg").textContent = ""; $("claude_login").style.display = "flex";
+}
+function cerrarClaudeLogin(){ $("claude_login").style.display = "none"; clearInterval(CL.timer); CL.timer = null; }
+async function claudeLoginAbrir(){
+  const r = await api("/api/ia_login",{});
+  if (r.error) { $("cl_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  $("cl_msg").innerHTML = '<span class="pill s-buscando">esperando a que inicies sesión…</span>';
+  clearInterval(CL.timer); CL.timer = setInterval(claudeLoginComprobar, 4000);
+}
+async function claudeLoginComprobar(){
+  const s = await api("/api/ia_estado");
+  if (s.sesion) {
+    cerrarClaudeLogin(); iaComprobar();
+    const f = CL.pendiente; CL.pendiente = null;
+    if (f) iaGenerar(f);
+  } else if (!CL.timer) $("cl_msg").innerHTML = '<span class="err">Todavía no detecto la sesión. Pulsa Iniciar sesión.</span>';
+}
 async function iaGuardarRuta(){ const r = await api("/api/config",{claude_exe:$("ia_ruta").value.trim()}); $("ia_msg").innerHTML = r.error?`<span class="err">${esc(r.error)}</span>`:""; iaComprobar(); }
 async function iaInstalarSkill(){ const r = await api("/api/ia_instalar_skill",{}); $("ia_msg").innerHTML = r.error?`<span class="err">${esc(r.error)}</span>`:'<span class="ok">Skill instalada ✔</span>'; iaComprobar(); }
-async function iaGenerar(f){ const r = await api("/api/ia_generar",{fichero:f}); if (r.error) $("g_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; cargarPeticiones(); }
+async function iaGenerar(f){
+  const r = await api("/api/ia_generar",{fichero:f});
+  if (r.login) return mostrarClaudeLogin(f);
+  if (r.error) $("g_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`;
+  cargarPeticiones();
+}
 async function abrirListaCreada(a){ await cargarListas(); $("lista").value = a; showTab("desc"); await cargar(); }
 setInterval(()=>{ if (document.querySelector("section#origen.on #o_ia.on")) cargarPeticiones(); }, 4000);
 // ---- cuenta Soulseek
@@ -503,15 +546,17 @@ async function crearPeticion(){
   $("g_msg").innerHTML = `Petición creada. Ahora dile a Claude: <b>"genera la petición"</b> → creará <code>${esc(r.archivo)}</code>`;
   cargarPeticiones();
 }
+const LOGIN_VISTO = new Set();
 async function cargarPeticiones(){
   const r = await api("/api/peticiones");
+  r.peticiones.forEach(p => { if (p.ia && p.ia.login && !LOGIN_VISTO.has(p.fichero)) { LOGIN_VISTO.add(p.fichero); mostrarClaudeLogin(p.fichero); } });
   $("reqlist").innerHTML = r.peticiones.map(p=>`<div>${p.hecha?'<span class="ok">✔ lista creada</span>':(p.ia&&p.ia.estado==="generando"?`<span class="pill s-buscando">generando… ${p.ia.segundos}s</span>`:'<span class="pill">pendiente</span>')}
      <b>${esc(p.estilo)}</b> · ${p.desde}–${p.hasta} · ${p.por_ano}/año · ejemplos: ${esc((p.ejemplos||[]).join(", "))}
      <span class="muted"> → ${esc(p.archivo_lista)} · ${esc(p.creada)}</span>
      ${p.hecha?`<button class="small" onclick="abrirListaCreada('${esc(p.archivo_lista)}')">Abrir en Descargas →</button>`:
        (p.ia&&p.ia.estado==="generando"?"":`<button class="small primary" ${IA.ok?"":"disabled title='Configura Claude Code abajo'"} onclick="iaGenerar('${esc(p.fichero)}')">⚡ Generar con Claude</button>
         <button class="small" title="Borrar petición" onclick="borrarPeticion('${esc(p.fichero)}')">🗑</button>`)}
-     ${p.ia&&p.ia.estado==="error"?`<div class="err">Claude: ${esc(p.ia.salida).slice(0,300)}</div>`:""}
+     ${p.ia&&p.ia.estado==="error"?(p.ia.login?`<div class="err">Claude: no has iniciado sesión · <a href="#" onclick="mostrarClaudeLogin('${esc(p.fichero)}');return false">Iniciar sesión</a></div>`:`<div class="err">Claude: ${esc(p.ia.salida).slice(0,300)}</div>`):""}
      ${p.ia&&p.ia.estado==="hecha"&&p.ia.salida?`<details><summary class="muted" style="cursor:pointer">Resumen de Claude${p.ia.coste?` · ~$${(+p.ia.coste).toFixed(2)}`:""}</summary><div class="muted" style="white-space:pre-wrap">${esc(p.ia.salida)}</div></details>`:""}</div>`).join("") || '<span class="muted">Aún no hay peticiones.</span>';
 }
 // --- libre

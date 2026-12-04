@@ -1203,8 +1203,12 @@ async function quitarLista(){
 async function quitarTodas(){
   const n = (S.listas||[]).length; if (!n) return;
   if (!confirm(`¿Quitar las ${n} listas de la zona de descargas? Se cancelan sus temas en cola y la zona queda vacía. No se borra ningún archivo y puedes volver a añadirlas cuando quieras.`)) return;
-  const r = await api("/api/quitar_todas",{});
-  if (r.error) { alert(r.error); return; }
+  let r = null;
+  try { r = await api("/api/quitar_todas",{}); } catch(e) { r = null; }
+  if (!r || r.error) {
+    // programa de fondo antiguo (sin reiniciar): se quitan una a una
+    for (const l of [...(S.listas||[])]) { try { await api("/api/quitar_lista",{lista:l}); } catch(e) {} }
+  }
   saveUI("flista", ""); $("flista").value = ""; sel.clear();
   await refresh();
   $("status").textContent = "Zona de descargas vacía.";

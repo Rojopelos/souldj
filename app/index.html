@@ -1483,11 +1483,14 @@ function render(){
   $("btnquitartodas").style.display = ls.length>1 ? "" : "none";
   $("btnquitartodas").style.marginLeft = (ls.length===1 || fl) ? "" : "auto";
   if (ls.length===1) $("flista").value = ls[0];
-  const years = [...new Set(S.tracks.map(t=>t.year).filter(Boolean))], fa = $("fano").value || UI.fano || "";
+  // lo que hay en pantalla según la lista y el año elegidos: de ahí salen los años, la barra y los contadores
+  const deLista = S.tracks.filter(t => !fl || t.lista === fl);
+  const years = [...new Set(deLista.map(t=>t.year).filter(Boolean))].sort(), fa = $("fano").value || UI.fano || "";
   $("fano").innerHTML = '<option value="">Todos los años</option>' + years.map(y=>`<option ${String(y)===fa?"selected":""}>${esc(y)}</option>`).join("");
   // descargas
-  const cnt = {total:S.tracks.length, descargado:0, pendiente:0, problema:0};
-  S.tracks.forEach(t=>{ if (t.status==="descargado") cnt.descargado++; else if (isProb(t)) cnt.problema++; else cnt.pendiente++; });
+  const fa2 = $("fano").value, enVista = deLista.filter(t => !fa2 || String(t.year) === fa2);
+  const cnt = {total:enVista.length, descargado:0, pendiente:0, problema:0};
+  enVista.forEach(t=>{ if (t.status==="descargado") cnt.descargado++; else if (isProb(t)) cnt.problema++; else cnt.pendiente++; });
   estadoBtnDescargar();
   let h = "";
   for (const t of visibles()){
@@ -1505,7 +1508,7 @@ function render(){
   $("destino").textContent = destinoTxt();
   $("resume").style.display = (S.interrumpidos && !S.busy) ? "flex" : "none"; $("resn").textContent = S.interrumpidos;
   const pc = n => cnt.total ? (100*n/cnt.total).toFixed(2)+"%" : "0";
-  const act = S.tracks.filter(t=>["buscando","descargando","en cola"].includes(t.status)).length;
+  const act = enVista.filter(t=>["buscando","descargando","en cola"].includes(t.status)).length;
   $("pbar").innerHTML = `<div class="g" style="width:${pc(cnt.descargado)}"></div><div class="b" style="width:${pc(act)}"></div><div class="r" style="width:${pc(cnt.problema)}"></div>`;
   $("pbar").title = cnt.total ? `${Math.round(100*cnt.descargado/cnt.total)}% descargado` : "";
   $("counts").innerHTML = `<span><i style="background:var(--ok)"></i>Descargados: <b style="color:var(--ok)">${cnt.descargado}</b></span>`

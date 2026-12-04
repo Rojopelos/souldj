@@ -2893,6 +2893,10 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/quitar_lista":
             ok = unload_list(b.get("lista", ""))
             json_response(self, {"ok": ok, "listas": list(STATE.get("listas", []))})
+        elif p == "/api/quitar_todas":
+            for nombre in list(STATE.get("listas", [])):
+                unload_list(nombre)
+            json_response(self, {"ok": True, "listas": list(STATE.get("listas", []))})
         elif p == "/api/ejecutar":
             auto = b.get("modo") == "auto"
             ids = b.get("ids")

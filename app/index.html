@@ -38,6 +38,10 @@
             font:12.5px/1.65 ui-monospace, Consolas, monospace; color:#7ee787; min-height:7.2em; }
   .iaterm div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .iaterm .paso { color:#8b95a3; padding-left:14px; }
+  /* puntos animados con hueco fijo: el tiempo no se mueve aunque cambie el número de puntos */
+  .gdots { display:inline-grid; margin-right:.6em; }
+  .gdots > * { grid-area:1/1; white-space:pre; }
+  .gdots .ghost { visibility:hidden; }
   .iaterm .e { color:var(--err); } .iaterm .w { color:var(--acc); }
   button.warn-btn, button.warn-btn:disabled { background:var(--warn); border-color:var(--warn); color:#2b1d00; font-weight:600; opacity:1; cursor:default; }
   button.warn-btn .spin { border-color:rgba(43,29,0,.25); border-top-color:#2b1d00; }
@@ -508,6 +512,7 @@
     <select id="flista" onchange="saveUI('flista',this.value);render()" style="width:auto; display:none"><option value="">Todas las listas</option></select>
     <select id="fano" onchange="saveUI('fano',this.value);render()" style="width:auto"><option value="">Todos los años</option></select>
     <button class="danger" id="btnquitar" style="display:none; margin-left:auto" onclick="quitarLista()" title="Quita esta lista de la zona de descargas (no borra archivos)">✕ Quitar lista</button>
+    <button class="danger" id="btnquitartodas" style="display:none" onclick="quitarTodas()" title="Quita todas las listas de la zona de descargas y la deja vacía (no borra archivos)">🗑 Quitar todas</button>
   </div>
   <div id="resume" class="card resume">
     <b style="color:var(--warn)">Se quedaron <span id="resn"></span> temas a medias la última vez.</b>
@@ -1030,7 +1035,7 @@ async function borrarPeticion(f){ await api("/api/borrar_peticion",{fichero:f});
 // --- generar lista con IA: petición + Claude Code en un solo paso, con registro
 const GEN = { fichero:null, archivo:null, nombre:"", inicio:0, timer:null, estado:null, temas:null, coste:null, pasos:[], error:"", login:false };
 function genLog(){
-  const L = [], dots = ".".repeat(1 + Math.floor(Date.now()/450) % 6).padEnd(6, " ");
+  const L = [], dots = `<span class="gdots"><span>${".".repeat(1 + Math.floor(Date.now()/450) % 6)}</span><span class="ghost">......</span></span>`;
   const seg = GEN.inicio ? Math.round(((GEN.fin||Date.now()) - GEN.inicio)/1000) : 0;
   const mmss = `${Math.floor(seg/60)}:${String(seg%60).padStart(2,"0")}`;
   if (!GEN.estado) return;
@@ -1194,6 +1199,15 @@ async function quitarLista(){
   saveUI("flista", ""); $("flista").value = ""; sel.clear();
   await refresh();
   $("status").textContent = `«${l.replace(/\.csv$/i,"")}» quitada de la zona de descargas.`;
+}
+async function quitarTodas(){
+  const n = (S.listas||[]).length; if (!n) return;
+  if (!confirm(`¿Quitar las ${n} listas de la zona de descargas? Se cancelan sus temas en cola y la zona queda vacía. No se borra ningún archivo y puedes volver a añadirlas cuando quieras.`)) return;
+  const r = await api("/api/quitar_todas",{});
+  if (r.error) { alert(r.error); return; }
+  saveUI("flista", ""); $("flista").value = ""; sel.clear();
+  await refresh();
+  $("status").textContent = "Zona de descargas vacía.";
 }
 async function ejecutar(modo, ids){ await api("/api/ejecutar",{modo, ids: ids && ids.length? ids : null}); refresh(); }
 async function reintentarFallidas(){ const r = await api("/api/reintentar_fallidas",{}); $("status").textContent = r.n+" temas en cola para reintentar"; refresh(); }
@@ -1462,6 +1476,8 @@ function render(){
   $("flista").innerHTML = '<option value="">Todas las listas</option>' + ls.map(l=>`<option value="${esc(l)}" ${l===fl?"selected":""}>${esc(l.replace(/\.csv$/i,""))}</option>`).join("");
   $("flista").style.display = ls.length>1 ? "" : "none";
   $("btnquitar").style.display = (ls.length===1 || fl) ? "" : "none";
+  $("btnquitartodas").style.display = ls.length>1 ? "" : "none";
+  $("btnquitartodas").style.marginLeft = (ls.length===1 || fl) ? "" : "auto";
   if (ls.length===1) $("flista").value = ls[0];
   const years = [...new Set(S.tracks.map(t=>t.year).filter(Boolean))], fa = $("fano").value || UI.fano || "";
   $("fano").innerHTML = '<option value="">Todos los años</option>' + years.map(y=>`<option ${String(y)===fa?"selected":""}>${esc(y)}</option>`).join("");

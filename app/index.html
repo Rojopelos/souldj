@@ -1710,7 +1710,7 @@ async function analizar(){ const r = await api("/api/analizar",{}); $("status").
 function statusHTML(t){
   const nv = t.status === "descargado" ? (t.results||[]).filter(r => r.downloaded).length : 0;
   const txt = nv > 1 ? `descargadas ${nv} versiones` : t.status;
-  return `<span class="pill s-${t.status.replace(/ /g,"_")}"${nv>1?' title="Hay varias versiones de este tema en su carpeta: escúchalas con ▶ en Versiones"':""}>${esc(txt)}</span>${progHTML(t)}${t.error && t.status!=="descargando"?errorHTML(t):""}`
+  return `<span class="pill s-${t.status.replace(/ /g,"_")}"${nv>1?' title="Hay varias versiones de este tema en su carpeta: escúchalas con ▶ en Versiones"':""}>${esc(txt)}</span>${progHTML(t)}${t.error && !["descargando","en cola","buscando"].includes(t.status)?errorHTML(t):""}`
 ;
 }
 function versBtn(t){

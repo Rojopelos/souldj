@@ -305,6 +305,11 @@ def pausa_texto():
 
 
 def pausar_soulseek():
+    # el daemon de búsquedas reintenta entrar cada pocos segundos: durante la pausa se apaga para no insistir
+    if DAEMON.get("ok") and not DAEMON.get("externo"):
+        parar_daemon()
+        DAEMON["dormido"] = True
+        daemon_log("Soulseek no responde: apago el daemon durante la pausa para no insistir.")
     PAUSA["nivel"] = min(PAUSA["nivel"] + 1, 6)
     PAUSA["hasta"] = time.time() + min(1800, 120 * 2 ** (PAUSA["nivel"] - 1))
     log_write("pausa soulseek", pausa_texto() + " (nivel %d)" % PAUSA["nivel"])
@@ -458,6 +463,10 @@ def daemon_listo(rol):
     if rol not in ("busqueda", "manual") or not CFG.get("usar_daemon", True):
         return False
     DAEMON["evt"].wait(40)   # al arrancar SoulDJ, las búsquedas esperan a saber si hay daemon (misma cuenta)
+    if DAEMON.get("dormido") and not en_pausa():
+        DAEMON["dormido"] = False
+        daemon_log("Fin de la pausa: vuelvo a arrancar el daemon.")
+        arrancar_daemon()
     if DAEMON["ok"] and not DAEMON["externo"] and DAEMON["proc"] and DAEMON["proc"].poll() is not None:
         daemon_log("El daemon se ha cerrado; lo vuelvo a arrancar.")
         DAEMON["ok"] = False
@@ -1054,7 +1063,8 @@ def existing_final(t):
 
 
 def do_search(t, rol="busqueda"):
-    t["status"] = "buscando"
+    t["status"], t["error"] = "buscando", ""
+    t.pop("log", None)
     estado_key = "cur_manual" if rol == "manual" else "cur_busq"
     STATE[estado_key] = ("Buscando a mano: %s" % t["title"]) if rol == "manual" else "Buscando: %s - %s" % (t["artist"], t["title"])
     if t.get("free"):
@@ -3219,7 +3229,9 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 if not auto and t["results"]:
                     continue
-                t["status"] = "en cola" if t["status"] in ("pendiente", "error", "no encontrado") else t["status"]
+                if t["status"] in ("pendiente", "error", "no encontrado"):
+                    t["status"], t["error"] = "en cola", ""   # búsqueda nueva: fuera el error de la anterior
+                    t.pop("log", None)
                 t.pop("interrumpido", None)
                 JOBS.put(("track", t["id"], auto))
             json_response(self, {"ok": True})

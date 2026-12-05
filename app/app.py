@@ -356,9 +356,195 @@ def aux_enabled(rol):
     return (rol == "busqueda" and SESSION["dual"]) or (rol == "cola" and SESSION["cola"]) or (rol == "manual" and SESSION["manual"])
 
 
+# ----------------------------------------------------------------- motor de búsquedas: Sockseek en modo daemon
+# Una sola sesión de Soulseek (cuenta <usuario>_busca) abierta todo el rato para TODAS las búsquedas: cada búsqueda
+# ya no es un login nuevo, y el limitador de búsquedas de Sockseek (34 cada 220 s) vale para todas juntas.
+# Si el daemon no arranca o se cae, las búsquedas vuelven solas al modo de antes (una sesión por búsqueda).
+DAEMON = {"proc": None, "ok": False, "evt": threading.Event(), "fallos": 0, "lock": threading.Lock(), "externo": False}
+
+
+def daemon_log(msg):
+    """Diario del motor de búsquedas en logs/sockseek-daemon.log (además del log suelto de siempre)."""
+    try:
+        with open(os.path.join(LOG_DIR, "sockseek-daemon.log"), "a", encoding="utf-8") as f:
+            f.write("%s [souldj] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+    except Exception:
+        pass
+
+
+def daemon_url():
+    return "http://127.0.0.1:%d" % int(CFG.get("puerto_daemon", 5030))
+
+
+def daemon_vivo(timeout=2):
+    try:
+        with urllib.request.urlopen(daemon_url() + "/api/server/info", timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def daemon_estado():
+    """Conexión del daemon con Soulseek: {"state", "flags", "isReady"}, o None si no se sabe."""
+    try:
+        with urllib.request.urlopen(daemon_url() + "/api/server/status", timeout=2) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        return d.get("soulseekClient") or d.get("SoulseekClient") or None
+    except Exception:
+        return None
+
+
+def arrancar_daemon():
+    with DAEMON["lock"]:
+        try:
+            if not CFG.get("usar_daemon", True) or not os.path.exists(CFG["sockseek"]):
+                DAEMON["ok"] = False
+                return False
+            if DAEMON["proc"] and DAEMON["proc"].poll() is None and daemon_vivo():
+                DAEMON["ok"] = True
+                return True
+            if daemon_vivo():   # quedó uno de una sesión anterior de SoulDJ: se reutiliza
+                DAEMON["ok"], DAEMON["externo"] = True, True
+                daemon_log("Reutilizo el daemon que ya estaba en marcha en %s" % daemon_url())
+                return True
+            cuenta = search_account("busqueda")
+            if not cuenta:
+                DAEMON["ok"] = False
+                return False
+            port = CFG["puerto_soulseek"] + PORT_OFFSET["busqueda"]
+            cmd = [CFG["sockseek"], "daemon", "--server-port", str(int(CFG.get("puerto_daemon", 5030))),
+                   "--user", cuenta[0], "--pass", cuenta[1], "--listen-port", str(port)]
+            with LANZAR["lock"]:   # es un login más: cuenta para el límite por minuto
+                LANZAR["ultimo"] = time.time()
+                LANZAR["hist"].append(LANZAR["ultimo"])
+            logf = open(os.path.join(LOG_DIR, "sockseek-daemon.log"), "ab")
+            logf.write(("\n==== %s arranco el daemon (%s) ====\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), cuenta[0])).encode())
+            logf.flush()
+            env = dict(os.environ, DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION="0", NO_COLOR="1")
+            DAEMON["proc"] = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=logf, stderr=subprocess.STDOUT,
+                                              stdin=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0, env=env)
+            for _ in range(60):
+                time.sleep(0.5)
+                if DAEMON["proc"].poll() is not None:
+                    break
+                if daemon_vivo():
+                    DAEMON["ok"], DAEMON["externo"] = True, False
+                    daemon_log("Daemon en marcha en %s con la cuenta %s" % (daemon_url(), cuenta[0]))
+                    return True
+            daemon_log("El daemon no arrancó (código %s); las búsquedas siguen como antes." % DAEMON["proc"].poll())
+            parar_daemon()
+            DAEMON["fallos"] += 1
+            return False
+        except Exception:
+            daemon_log(traceback.format_exc())
+            DAEMON["ok"] = False
+            return False
+        finally:
+            DAEMON["evt"].set()
+
+
+def parar_daemon():
+    DAEMON["ok"] = False
+    p = DAEMON.get("proc")
+    if p and p.poll() is None:
+        try:
+            p.kill()
+        except Exception:
+            pass
+    DAEMON["proc"] = None
+
+
+def daemon_listo(rol):
+    if rol not in ("busqueda", "manual") or not CFG.get("usar_daemon", True):
+        return False
+    DAEMON["evt"].wait(40)   # al arrancar SoulDJ, las búsquedas esperan a saber si hay daemon (misma cuenta)
+    if DAEMON["ok"] and not DAEMON["externo"] and DAEMON["proc"] and DAEMON["proc"].poll() is not None:
+        daemon_log("El daemon se ha cerrado; lo vuelvo a arrancar.")
+        DAEMON["ok"] = False
+        if DAEMON["fallos"] < 3:
+            arrancar_daemon()
+    return DAEMON["ok"]
+
+
+def run_remoto(args, label, timeout, rol):
+    """Búsqueda enviada al daemon: el mismo comando de siempre con --remote, sin login propio."""
+    key = PROC_KEY.get(rol, "s")
+    cmd = [CFG["sockseek"]] + args + ["--remote", daemon_url(), "--no-progress"]
+    env = dict(os.environ, DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION="0", NO_COLOR="1")
+    salida = os.path.join(TMP_DIR, "out_%s_%s.txt" % (key, uuid.uuid4().hex[:6]))
+    sin_conexion = False
+    try:
+        with open(salida, "wb") as fw:
+            p = subprocess.Popen(cmd, cwd=os.path.dirname(CFG["sockseek"]), stdout=fw, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0, env=env)
+            CURRENT_PROC[key] = p
+            if rol == "busqueda":
+                SEARCH_RUN["proc"] = p
+            try:
+                inicio = time.time()
+                while p.poll() is None:
+                    time.sleep(0.5)
+                    if time.time() - inicio > timeout:
+                        p.kill()
+                        break
+                    try:
+                        with open(salida, "rb") as fr:
+                            fallos = fr.read().count(b"Failed to ensure Soulseek connection")
+                    except OSError:
+                        fallos = 0
+                    if fallos >= 3:
+                        sin_conexion = True
+                        p.kill()
+                        break
+                try:
+                    p.wait(10)
+                except Exception:
+                    pass
+            finally:
+                CURRENT_PROC[key] = None
+                if rol == "busqueda":
+                    SEARCH_RUN["proc"] = None
+        with open(salida, "rb") as fr:
+            out = fr.read()
+    finally:
+        try:
+            os.remove(salida)
+        except OSError:
+            pass
+    text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", decode(out or b""))
+    daemon_log("búsqueda «%s» rc=%s · %s" % (label, p.returncode, re.sub(r"\s+", " ", text)[:300]))
+    LAST_LOG[key] = log_write(label, "CMD (daemon): " + " ".join('"%s"' % c if " " in c else c for c in cmd) + "\nRC: %s\n\n" % p.returncode + text)
+    # el daemon no contesta (se cerró): se marca para arrancarlo otra vez y esta búsqueda se hace como antes
+    if re.search(r"connection refused|actively refused|No connection could be made|HttpRequestException|Failed to connect to the remote", text, re.I) and not daemon_vivo():
+        daemon_log("El daemon no responde; esta búsqueda va por el modo de antes.")
+        DAEMON["ok"] = False
+        return None
+    # sin resultados y el daemon sin sesión en Soulseek: es un bloqueo o una caída, no «no encontrado»
+    if not sin_conexion and not re.search(r"\[\s*(\{|\])", text):
+        st = daemon_estado()
+        if st is not None and not st.get("isReady", True):
+            sin_conexion = True
+            daemon_log("Búsqueda sin resultados y el daemon sin sesión en Soulseek: %s" % json.dumps(st)[:200])
+    LAST_CONN[key] = not sin_conexion
+    CONN.ok = not sin_conexion
+    if sin_conexion:
+        pausar_soulseek()
+    elif re.search(r"\[\s*(\{|\])", text[:20000]):
+        PAUSA["nivel"] = 0
+    return p.returncode, text
+
+
 def run_sockseek(args, label, timeout=600, rol="descarga"):
     """rol "descarga" usa tu cuenta; rol "busqueda" usa la cuenta <usuario>_busca para poder buscar mientras se
     descarga. Si esa cuenta no puede entrar, las búsquedas usan tu cuenta y se turnan con las descargas."""
+    if label != "prueba cuenta" and daemon_listo(rol):
+        if en_pausa():
+            CONN.ok = False
+            return 1, ""
+        r = run_remoto(args, label, timeout, rol)
+        if r is not None:
+            return r
+        parar_daemon()   # libera la cuenta _busca para el modo de antes
     cuenta = search_account(rol) if rol in ACCOUNT_SUFFIX and aux_enabled(rol) else None
     port = CFG["puerto_soulseek"] + (PORT_OFFSET[rol] if cuenta else 0)
     extra = ["--user", cuenta[0], "--pass", cuenta[1]] if cuenta else []
@@ -2716,6 +2902,11 @@ def cuenta_guardar(user, password):
         f.write("username = %s\npassword = %s\n" % (user, password))
         for ln in lines:
             f.write(ln + "\n")
+    # el daemon de búsquedas entra con la cuenta <usuario>_busca: con credenciales nuevas, se arranca de nuevo
+    if not DAEMON.get("externo"):
+        parar_daemon()
+        DAEMON["fallos"] = 0
+        threading.Thread(target=arrancar_daemon, daemon=True).start()
 
 
 def cuenta_probar():
@@ -2997,7 +3188,7 @@ class Handler(BaseHTTPRequestHandler):
                                                 "spotify_ok": bool(CFG.get("spotify_id") and CFG.get("spotify_secret"))},
                                      "current": estado_actual(), "cuentas": cuentas_info(), "pendientes": JOBS.qsize() + len(PENDING),
                                      "analisis": {"cola": ANALYSIS_Q.qsize(), "actual": ANALYSIS["current"], "ok": ANALYSIS["ok"], "error": ANALYSIS["error"]},
-                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": velocidad_total(), "actualizar": hay_actualizacion(), "bajando": sum(1 for t in STATE["tracks"] + STATE["libre"] if t.get("status") == "descargando"),
+                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": velocidad_total(), "actualizar": hay_actualizacion(), "motor": "daemon" if DAEMON["ok"] else "local", "bajando": sum(1 for t in STATE["tracks"] + STATE["libre"] if t.get("status") == "descargando"),
                                      "destino": CFG["carpeta_descargas"], "msg": STATE["msg"]})
         else:
             self.send_error(404)
@@ -3814,6 +4005,7 @@ def shutdown(reason=""):
                 pr.kill()
             except Exception:
                 pass
+    parar_daemon()
     os._exit(0)
 
 
@@ -3984,6 +4176,7 @@ def main():
     if not os.path.exists(CFG["sockseek"]):
         print("No encuentro Sockseek en", CFG["sockseek"], "- edita app/config.json")
     restore_session()
+    threading.Thread(target=arrancar_daemon, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     if CFG.get("acceso_movil"):
         remoto_activar(True)

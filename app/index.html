@@ -1540,6 +1540,13 @@ function verBtn(t, r){
   return `<button class="small playbtn" title="Reproducir esta versión" onclick="plPlay(${t.id},${r.idx})">${on?"❚❚":"▶"}</button>`;
 }
 function playBtn(t){ const on = PL.cur && !PL.cur.ext && PL.cur.id===t.id && !audio().paused; return `<button class="small playbtn" title="Reproducir" onclick="plPlay(${t.id})">${on?"❚❚":"▶"}</button>`; }
+// ▶ en la línea principal: reproduce la primera versión descargada (o pausa/reanuda si ya suena este tema)
+function playPrincipal(t){
+  if (!t.final) return "";
+  const g = groupsOf(t).find(x => x.done); if (!g) return "";
+  const este = PL.cur && !PL.cur.ext && PL.cur.id===t.id, on = este && !audio().paused;
+  return `<button class="small playbtn" style="margin-right:6px" title="${este?"Pausa / continuar":"Reproducir la primera versión descargada"}" onclick="${este?"plToggle()":`plPlay(${t.id},${g.done.idx})`}">${on?"❚❚":"▶"}</button>`;
+}
 function findAny(id){ return S.tracks.find(t=>t.id===id) || (S.libre||[]).find(t=>t.id===id); }
 function versionLabel(t){
   const m = (t.final||"").replace(/\.[^.]+$/,"").match(/\(([^()]*)\)\s*$/);
@@ -1731,7 +1738,7 @@ function render(){
       <td class="muted"${t.year_auto?` title="Año de lanzamiento buscado automáticamente (iTunes / MusicBrainz) y guardado en las etiquetas" style="font-style:italic"`:""}>${esc(t.year)}</td><td>${esc(t.artist)}</td><td>${esc(t.title)}${(t.genre||((S.listas||[]).length>1&&t.lista))?`<div class="muted">${esc(t.genre||"")}${(S.listas||[]).length>1&&t.lista?`${t.genre?" · ":""}📂 ${esc(t.lista.replace(/\.csv$/i,""))}`:""}</div>`:""}</td>
       <td>${statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td>
       <td>${bkHTML(t)}</td><td>${t.final?starsHTML(t):""}</td>
-      <td>${versBtn(t)}<div class="vbtns"><button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button><button class="small manualbtn" title="Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones" onclick="abrirManual(${t.id})">🔎 Buscar a mano</button></div>
+      <td>${playPrincipal(t)}${versBtn(t)}<div class="vbtns"><button class="small" title="Buscar de nuevo cambiando los términos" onclick="toggleRetry(${t.id})">↻</button><button class="small manualbtn" title="Busca este tema a mano con el texto que quieras; los resultados se añaden a sus versiones" onclick="abrirManual(${t.id})">🔎 Buscar a mano</button></div>
           <div class="retry" id="rr${t.id}"><input id="ra${t.id}" value="${esc(t.s_artist)}" placeholder="artista"><input id="rt${t.id}" value="${esc(t.s_title)}" placeholder="título"><button class="small" onclick="reintentar(${t.id})">Buscar</button></div></td></tr>`;
     if (open.has(t.id) && t.results.length) h += versionsHTML(t, 9);
   }
@@ -1750,7 +1757,7 @@ function render(){
   // libre
   let l = "";
   for (const t of S.libre||[]){
-    l += `<tr class="track"><td>${esc(t.title)}</td><td>${statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${versBtn(t)}</td><td style="text-align:right"><button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></td></tr>`;
+    l += `<tr class="track"><td>${esc(t.title)}</td><td>${statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${playPrincipal(t)}${versBtn(t)}</td><td style="text-align:right"><button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></td></tr>`;
     if (open.has(t.id) && t.results.length) l += versionsHTML(t, 5);
   }
   $("tbl").innerHTML = l || `<tr><td colspan="5" class="muted">Escribe una búsqueda arriba.</td></tr>`;

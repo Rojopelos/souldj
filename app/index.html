@@ -873,7 +873,13 @@ const expNom = f => f.replace(/\.csv$/i,"");
 function expColor(f){ const i = [...EXP.sel].sort((a,b)=>a.localeCompare(b,"es",{numeric:true})).indexOf(f); return i < 0 ? "" : EXP_COL[i % EXP_COL.length]; }
 async function abrirExplorador(){
   if (!EXP.cargado) { (UI.exp_sel||[]).forEach(f => EXP.sel.add(f)); $("exp_ano").checked = !!UI.exp_ano; EXP.cargado = true; }
-  const r = await api("/api/listas_info", {});
+  let r = null; EXP.viejo = false;
+  try { r = await api("/api/listas_info", {}); } catch(e) { r = null; }
+  if (!r || !Array.isArray(r.listas)) {
+    // programa de fondo sin reiniciar: se usa la lista de nombres de siempre (sin número de temas)
+    try { const l = await api("/api/listas"); r = {listas:(l.listas||[]).map(f => ({archivo:f, n:null, abierta:(S.listas||[]).includes(f)}))}; EXP.viejo = true; }
+    catch(e) { $("exp_listas").innerHTML = `<p class="err">No se pudieron leer las listas: ${esc(e.message||e)}</p>`; return; }
+  }
   EXP.info = r.listas.sort((a,b)=>a.archivo.localeCompare(b.archivo,"es",{sensitivity:"base", numeric:true}));
   const hay = new Set(EXP.info.map(x=>x.archivo)); [...EXP.sel].forEach(f => { if (!hay.has(f)) EXP.sel.delete(f); });
   expPintarListas(); await expCargarDatos(); $("exp_q").focus();
@@ -886,12 +892,20 @@ function expPintarListas(){
       <span class="dot" style="${c?`background:${c};border-color:${c}`:""}"></span><span class="nm">${x.abierta?"⬇ ":""}${esc(expNom(x.archivo))}</span><span class="n">${x.n==null?"?":x.n}</span>
       <button class="x" title="Eliminar esta lista" data-f="${esc(x.archivo)}" onclick="event.preventDefault(); expBorrar(this.dataset.f)">✕</button></label>`;
   }).join("") || '<p class="muted">No hay listas en la carpeta.</p>';
+  if (EXP.viejo) $("exp_listas").insertAdjacentHTML("afterbegin", '<p class="warn-box" style="font-size:12px; margin:0 0 6px">Para usar todo el explorador (eliminar listas y descargar la selección), cierra SoulDJ del todo y vuelve a abrirlo con iniciar_app.bat.</p>');
 }
 async function expMarcar(f, on){ on ? EXP.sel.add(f) : EXP.sel.delete(f); saveUI("exp_sel", [...EXP.sel]); expPintarListas(); await expCargarDatos(); }
 async function expTodas(on){ EXP.info.forEach(x => on ? EXP.sel.add(x.archivo) : EXP.sel.delete(x.archivo)); saveUI("exp_sel", [...EXP.sel]); expPintarListas(); await expCargarDatos(); }
 async function expCargarDatos(){
   const falta = [...EXP.sel].filter(f => !EXP.datos[f]);
-  if (falta.length) { $("exp_count").textContent = "Cargando…"; const r = await api("/api/explorar_listas", {archivos:falta}); Object.assign(EXP.datos, r.listas); }
+  if (falta.length) {
+    $("exp_count").textContent = "Cargando…";
+    let r = null; try { r = await api("/api/explorar_listas", {archivos:falta}); } catch(e) { r = null; }
+    if (r && r.listas) Object.assign(EXP.datos, r.listas);
+    else for (const f of falta) {   // programa de fondo antiguo
+      try { const v = await api("/api/ver_lista", {archivo:f}); EXP.datos[f] = (v.filas||[]).map(x => [x.artist, x.title, x.year, x.genre]); } catch(e) {}
+    }
+  }
   expPintar();
 }
 function expHi(s, ws){

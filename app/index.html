@@ -947,11 +947,18 @@ function expPintar(){
     const on = EXP.selT.has(e.key);
     h += `<tr data-i="${i}" class="${on?"sel":""}"><td class="ck"><input type="checkbox" ${on?"checked":""}></td><td class="a">${expHi(e.a,ws)}</td><td>${expHi(e.t,ws)}</td><td class="y">${expHi(e.y,ws)}</td><td class="g">${expHi(e.g,ws)}</td><td class="dots">${e.l.map(f=>`<i style="background:${expColor(f)}" title="${esc(expNom(f))}"></i>`).join("")}</td></tr>`;
   });
-  $("exp_tb").innerHTML = h || `<tr><td colspan="6" class="muted" style="padding:30px 8px">${EXP.sel.size ? "Ningún tema coincide con la búsqueda." : "Marca a la izquierda una o varias listas para verlas aquí."}</td></tr>`;
+  $("exp_tb").innerHTML = h || `<tr><td colspan="6" class="muted" style="padding:30px 8px">${!EXP.sel.size ? "Marca a la izquierda una o varias listas para verlas aquí." : `Ningún tema coincide con la búsqueda.${$("exp_q").value.trim() ? ` <a href="#" onclick="expAManual(); return false">➕ Añadir «${esc($("exp_q").value.trim())}» a la búsqueda manual</a>` : ""}`}</td></tr>`;
   const total = [...EXP.sel].reduce((s,f)=>s+(Array.isArray(EXP.datos[f])?EXP.datos[f].length:0),0);
   $("exp_count").textContent = !EXP.sel.size ? "" : ws.length ? `${v.length} de ${lista.length} temas` : `${lista.length} temas${total>lista.length?` (${total-lista.length} repetidos unidos)`:""}`;
   expSelInfo();
   $("exp_az").innerHTML = (porAno ? [...vistas] : ["#",..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]).map(c => `<a class="${vistas.has(c)?"":"off"}" onclick="expIr('${sid(c)}')">${esc(c)}</a>`).join("");
+}
+async function expAManual(){
+  const q = $("exp_q").value.trim(); if (!q) return;
+  try { await api("/api/buscar_libre", {texto:q}); } catch(e) {}
+  $("exp_tb").innerHTML = `<tr><td colspan="6" style="padding:30px 8px"><span class="ok">✔ «${esc(q)}» añadida a la búsqueda manual: se busca y se descarga sola.</span> <a href="#" onclick="showTab('origen'); showSub('o_man'); return false">Ver búsquedas manuales</a></td></tr>`;
+  $("exp_q").value = ""; $("exp_q").focus();
+  refresh();
 }
 function expIr(L){ const r = $("expL-"+L), s = $("exp_scroll"); if (r) s.scrollTop = r.offsetTop - 34; }
 function expBorrar(f){ EXP.borrar = f; $("exb_nombre").textContent = expNom(f); $("exp_borrar").style.display = "flex"; }

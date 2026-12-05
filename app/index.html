@@ -488,6 +488,7 @@
       <input type="text" class="grow" id="q" placeholder="Artista - Título (p. ej. Mau P - Drugs From Amsterdam)" onkeydown="if(event.key==='Enter')buscarLibre()">
       <button class="primary" onclick="buscarLibre()">Buscar</button>
       <button class="small" onclick="borrarLibre()">Limpiar resultados</button>
+      <button class="small" onclick="ordenarLibres()" title="Pone nombres limpios a lo ya descargado: «Artista - Título (Versión)», sin números de pista ni guiones bajos">✨ Ordenar nombres</button>
     </div>
     <p class="muted">Pulsa Intro tras cada tema para ir añadiendo. Se buscan de una en una, aparte de las listas, y cada búsqueda descarga sola su mejor versión (si no te convence, elige otra en Versiones). Se guarda en la carpeta de descargas con el nombre original del archivo.</p>
   </div>
@@ -1394,6 +1395,13 @@ async function buscarLibreOtraVez(id){
 async function quitarLibre(id){
   S.libre = (S.libre||[]).filter(t => t.id !== id); open.delete(id); render();
   try { await api("/api/quitar_libre",{id}); } catch(e) { $("status").textContent = "Para quitar búsquedas, cierra SoulDJ del todo y vuelve a abrirlo."; }
+  refresh();
+}
+async function ordenarLibres(){
+  let r; try { r = await api("/api/ordenar_libres", {}); } catch(e) { r = {error:"Esta función necesita reiniciar SoulDJ: pulsa 🔄 Reiniciar ahora."}; }
+  if (r.error) { alert(r.error); return; }
+  $("status").textContent = r.n ? `${r.n} ${r.n===1?"archivo renombrado":"archivos renombrados"}${r.fallos.length?` · ${r.fallos.length} no se pudieron (¿en uso?)`:""}` : "Los nombres ya estaban limpios.";
+  if (r.fallos.length) alert("No se pudieron renombrar:\n" + r.fallos.join("\n"));
   refresh();
 }
 async function borrarLibre(){ await api("/api/borrar_libre",{}); refresh(); }

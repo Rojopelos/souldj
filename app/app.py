@@ -1017,13 +1017,47 @@ def adivinar_artista(t, res, src=None):
     return "", title
 
 
+_MINUS = {"vs", "vs.", "ft", "ft.", "feat", "feat.", "x", "&", "y", "and"}
+
+
+def nombre_bonito(stem, consulta=""):
+    """Nombre limpio para lo que baja una búsqueda manual: sin números de pista delante ni [etiquetas],
+    espacios en vez de _, «Artista - Título (Versión)» y cada palabra con su primera letra en mayúscula
+    (lo que ya va en mayúsculas, como DJ o SASH, se respeta)."""
+    s = stem.replace("_", " ")
+    s = re.sub(r"\[[^\]]*\]", " ", s)                                     # [FALSO 320], [www.web.com]…
+    s = re.sub(r"^\s*\(?\d{1,4}(?:\s*-\s*\d{1,3})?\s*[.\-)]\s*", "", s)       # 01- · 02 - · 2-15. · 003. · 141.
+    s = re.sub(r"\s+-\s*|\s*-\s+", " - ", s)                                # separadores « - » (Jay-Z se queda igual)
+    s = re.sub(r"\s+", " ", s).strip(" -.")
+    s = re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", s))
+    s = re.sub(r"\(\s*\)", "", s).strip()
+    # la versión al final y sin paréntesis («Ecuador Extended Mix») pasa a ir entre paréntesis
+    if not s.endswith(")"):
+        s = re.sub(r"\s+((?:Extended|Original|Club|Radio|Dub|Instrumental|Vocal|Single|Long|Album|Short)\s+(?:Mix|Edit|Version|Cut)"
+                   r"|[^\s()\-]+\s+(?:Remix|Rmx|Edit|Bootleg|Mashup))$", r" (\1)", s, flags=re.I)
+    # sin «Artista - …»: el artista se saca de lo que escribiste en la búsqueda (las palabras que no son del título)
+    if " - " not in s and consulta:
+        tit = set(re.findall(r"\w+", norm(s)))
+        resto = [w for w in consulta.split() if norm(w) and not set(re.findall(r"\w+", norm(w))) <= tit]
+        if resto and len(resto) <= 4:
+            s = " ".join(resto) + " - " + s
+
+    def cap(m):
+        w = m.group(0)
+        if w.lower() in _MINUS and m.start() > 0:
+            return w.lower()
+        return w[0].upper() + w[1:] if w[:1].islower() else w
+    s = re.sub(r"[^\s()\-]+", cap, s)
+    return safe_filename(s) or safe_filename(stem)
+
+
 def final_name(t, res=None, cat=None, ext=".mp3"):
     """Original Mix / sin etiqueta -> 'Artista - Título'. Cualquier otra versión lleva la versión al final,
     p. ej. 'Artista - Título (Ext Mix)' o 'Artista - Título (Michael Bibi Remix)'."""
     if t.get("free") and res is not None:
-        # Búsqueda libre: se guarda con el nombre original del archivo descargado
+        # Búsqueda libre: el nombre del archivo descargado, limpio (ver nombre_bonito)
         stem = os.path.splitext(os.path.basename(res["filename"].replace("\\", "/")))[0]
-        return safe_filename(stem) + ext.lower()
+        return nombre_bonito(stem, t.get("s_title", "")) + ext.lower()
     name = "%s - %s" % (t["artist"], t["title"]) if t.get("artist", "").strip() else t["title"]
     if res is not None and cat not in ("original", "plain"):
         tag = ""
@@ -3620,6 +3654,23 @@ class Handler(BaseHTTPRequestHandler):
                 QUITADAS.add(tid)
             save_state()
             json_response(self, {"ok": True})
+        elif p == "/api/ordenar_libres":
+            # pone nombres limpios a lo ya descargado desde Búsqueda manual
+            n, fallos = 0, []
+            for t in list(STATE["libre"]):
+                for r in t.get("results", []):
+                    if not r.get("downloaded"):
+                        continue
+                    stem, ext = os.path.splitext(r["downloaded"])
+                    nuevo = nombre_bonito(stem, t.get("s_title", ""))
+                    if nuevo == stem:
+                        continue
+                    res = renombrar_archivo({"id": t["id"], "idx": r["idx"], "nombre": nuevo})
+                    if res.get("ok"):
+                        n += 1
+                    else:
+                        fallos.append("%s: %s" % (r["downloaded"], res.get("error", "")))
+            json_response(self, {"ok": True, "n": n, "fallos": fallos[:20]})
         elif p == "/api/borrar_libre":
             STATE["libre"] = [x for x in STATE["libre"] if x["status"] in ("buscando", "descargando", "en cola")]
             json_response(self, {"ok": True})

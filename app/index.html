@@ -1348,7 +1348,14 @@ function pintarPeticiones(lista){
      ${p.ia&&p.ia.estado==="hecha"&&p.ia.salida?`<details><summary class="muted" style="cursor:pointer">Resumen de Claude${p.ia.coste?` · ~$${(+p.ia.coste).toFixed(2)}`:""}</summary><div class="muted" style="white-space:pre-wrap">${esc(p.ia.salida)}</div></details>`:""}</div>`).join("") || '<span class="muted">Aún no hay peticiones.</span>';
 }
 // --- libre
-async function buscarLibre(){ const q=$("q").value.trim(); if(!q) return; await api("/api/buscar_libre",{texto:q}); $("q").value=""; refresh(); }
+async function buscarLibre(){
+  // Intro añade la búsqueda a la lista al momento y deja el cuadro vacío para escribir la siguiente
+  const inp = $("q"), q = inp.value.trim(); if (!q) return;
+  inp.value = ""; inp.focus();
+  S.libre = [{id:-Date.now(), title:q, status:"en cola", results:[], final:"", error:""}, ...(S.libre||[])]; render();
+  try { await api("/api/buscar_libre",{texto:q}); } catch(e) {}
+  await refresh(); render();
+}
 async function buscarLibreOtraVez(id){
   const t = (S.libre||[]).find(x => x.id === id); if (t) { t.status = "en cola"; render(); }
   await api("/api/reintentar", {id, auto:false}); refresh();

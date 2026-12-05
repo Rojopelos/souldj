@@ -2901,7 +2901,7 @@ class Handler(BaseHTTPRequestHandler):
                                                 "spotify_ok": bool(CFG.get("spotify_id") and CFG.get("spotify_secret"))},
                                      "current": estado_actual(), "cuentas": cuentas_info(), "pendientes": JOBS.qsize() + len(PENDING),
                                      "analisis": {"cola": ANALYSIS_Q.qsize(), "actual": ANALYSIS["current"], "ok": ANALYSIS["ok"], "error": ANALYSIS["error"]},
-                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": velocidad_total(), "bajando": sum(1 for t in STATE["tracks"] + STATE["libre"] if t.get("status") == "descargando"),
+                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": velocidad_total(), "actualizar": hay_actualizacion(), "bajando": sum(1 for t in STATE["tracks"] + STATE["libre"] if t.get("status") == "descargando"),
                                      "destino": CFG["carpeta_descargas"], "msg": STATE["msg"]})
         else:
             self.send_error(404)
@@ -3380,6 +3380,9 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
             json_response(self, {"ok": True})
+        elif p == "/api/reiniciar":
+            json_response(self, {"ok": True})
+            reiniciar_app()
         elif p == "/api/adios":
             CLIENTS.pop(str(b.get("id", "?"))[:40], None)
             LAST_BYE["t"] = time.time()
@@ -3654,6 +3657,42 @@ def already_running(port):
         return False
 
 
+# ----------------------------------------------------------------- actualización sin cerrar a mano
+# Si app.py cambia en disco mientras SoulDJ está en marcha (una actualización), la interfaz lo avisa y ofrece
+# reiniciar con un clic: se lanza un SoulDJ nuevo que espera a que este suelte el puerto, y este se cierra.
+def _huella_app():
+    try:
+        st = os.stat(os.path.abspath(__file__))
+        return (st.st_mtime, st.st_size)
+    except OSError:
+        return None
+
+
+HUELLA_ARRANQUE = None if FROZEN else _huella_app()
+
+
+def hay_actualizacion():
+    return bool(HUELLA_ARRANQUE) and _huella_app() not in (None, HUELLA_ARRANQUE)
+
+
+def reiniciar_app():
+    if FROZEN:
+        cmd = [sys.executable, "--reinicio"]
+    else:
+        exe = sys.executable
+        if sys.platform == "win32" and exe.lower().endswith("python.exe"):
+            w = exe[:-10] + "pythonw.exe"
+            exe = w if os.path.exists(w) else exe
+        cmd = [exe, os.path.abspath(__file__), "--reinicio"]
+    kw = {"cwd": os.path.dirname(os.path.abspath(__file__)), "close_fds": True}
+    if sys.platform == "win32":
+        kw["creationflags"] = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    else:
+        kw["start_new_session"] = True
+    subprocess.Popen(cmd, **kw)
+    threading.Timer(0.8, lambda: shutdown("reinicio por actualización")).start()
+
+
 def shutdown(reason=""):
     """Guarda el estado, para Sockseek y cierra SoulDJ."""
     log_write("salida", "Cierre: %s" % reason)
@@ -3823,6 +3862,13 @@ def main():
     from_protocol = any(str(x).lower().startswith("souldj:") for x in sys.argv[1:])
     port = CFG["puerto_web"]
     url = "http://127.0.0.1:%d/" % port
+    if "--reinicio" in sys.argv:
+        # reinicio pedido desde la interfaz: espera a que el SoulDJ anterior suelte el puerto; la ventana se recarga sola
+        for _ in range(60):
+            if not already_running(port):
+                break
+            time.sleep(0.5)
+        from_protocol = True
     if already_running(port):
         if not from_protocol:
             open_app_window(url)

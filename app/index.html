@@ -1762,8 +1762,22 @@ function render(){
   }
   $("tbl").innerHTML = l || `<tr><td colspan="5" class="muted">Escribe una búsqueda arriba.</td></tr>`;
 }
+async function reiniciarApp(){
+  $("au_btn").disabled = true; $("au_txt").textContent = "🔄 Reiniciando SoulDJ…";
+  REINICIANDO = true;
+  try { await api("/api/reiniciar", {}); } catch(e) {}
+  await new Promise(r => setTimeout(r, 2500));
+  for (let i = 0; i < 60; i++) {
+    try { const s = await api("/api/estado"); if (!s.actualizar) { location.reload(); return; } } catch(e) {}
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  $("au_txt").textContent = "No se ha podido reiniciar solo. Cierra SoulDJ y ábrelo de nuevo con iniciar_app.bat."; $("au_btn").disabled = false;
+}
+let REINICIANDO = false;
 async function refresh(){
+  if (REINICIANDO) return;
   S = await api("/api/estado");
+  $("aviso_update").style.display = S.actualizar ? "flex" : "none";
   const an = S.analisis||{}; const antxt = (an.cola||an.actual) ? ` · 🎚 analizando${an.cola?" ("+an.cola+" en cola)":""}` : "";
   { const fs = $("foot_speed"); const txt = (S.bajando || S.speed) ? `⬇ ${fmtSpeed(S.speed||0)}${S.bajando?` · ${S.bajando} ${S.bajando===1?"tema":"temas"}`:""}` : ""; if (fs.textContent !== txt) fs.textContent = txt; }
   $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola` : ((S.listas||[]).length ? "Listo · " + (S.listas.length===1 ? S.listas[0].replace(/\.csv$/i,"") : S.listas.length+" listas") : "Sin listas en descargas")) + antxt;
@@ -1780,6 +1794,10 @@ window.addEventListener("resize", medirAlturas); setTimeout(medirAlturas, 50);
 function poll(){ refresh().finally(()=>setTimeout(poll, S.busy?1500:4000)); }
 init();
 </script>
+<div id="aviso_update" style="display:none; position:fixed; left:50%; transform:translateX(-50%); bottom:48px; z-index:60; background:#2a2410; border:1px solid #f5b342; color:#f5e3a1; border-radius:12px; padding:10px 14px; box-shadow:0 8px 30px rgba(0,0,0,.5); align-items:center; gap:12px; font-size:14px">
+  <span id="au_txt">🆕 Hay una versión nueva de SoulDJ. Reinicia para usarla (no se pierde nada).</span>
+  <button class="primary small" id="au_btn" onclick="reiniciarApp()">🔄 Reiniciar ahora</button>
+</div>
 <footer><span class="status" id="status">—</span><span id="foot_speed" class="speedchip" title="Velocidad de descarga ahora mismo (todas las descargas juntas)"></span><span id="foot_ver" class="muted"></span></footer>
 </body>
 </html>

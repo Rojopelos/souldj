@@ -3353,6 +3353,7 @@ class Handler(BaseHTTPRequestHandler):
             t = find_track(b["id"])
             if t:
                 t["results"], t["status"], t["error"] = [], "en cola", ""
+                STATE["stop"] = False   # la ha pedido el usuario: vale aunque antes se pulsara «Parar»
                 if b.get("artist"):
                     t["s_artist"] = b["artist"]
                 if b.get("title"):

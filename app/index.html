@@ -50,6 +50,7 @@
   .exp-li .n { color:var(--muted); font-size:12px; flex:none; }
   .exp-li .dot { width:10px; height:10px; border-radius:50%; flex:none; background:transparent; border:1px solid var(--line); }
   .exp-li .x { flex:none; border:0; background:none; color:var(--muted); font-size:15px; width:26px; height:26px; border-radius:6px; cursor:pointer; padding:0; }
+  .libre-go { cursor:pointer; } .libre-go:hover .pill { border-color:var(--acc); color:var(--acc); }
   .libre-x { color:var(--muted); } .libre-x:hover { background:var(--err); border-color:var(--err); color:#fff; }
   .exp-li .x:hover { background:var(--err); color:#fff; }
   .exp-main { display:flex; flex-direction:column; min-height:0; }
@@ -1348,6 +1349,10 @@ function pintarPeticiones(lista){
 }
 // --- libre
 async function buscarLibre(){ const q=$("q").value.trim(); if(!q) return; await api("/api/buscar_libre",{texto:q}); $("q").value=""; refresh(); }
+async function buscarLibreOtraVez(id){
+  const t = (S.libre||[]).find(x => x.id === id); if (t) { t.status = "en cola"; render(); }
+  await api("/api/reintentar", {id, auto:false}); refresh();
+}
 async function quitarLibre(id){
   S.libre = (S.libre||[]).filter(t => t.id !== id); open.delete(id); render();
   try { await api("/api/quitar_libre",{id}); } catch(e) { $("status").textContent = "Para quitar búsquedas, cierra SoulDJ del todo y vuelve a abrirlo."; }
@@ -1757,7 +1762,8 @@ function render(){
   // libre
   let l = "";
   for (const t of S.libre||[]){
-    l += `<tr class="track"><td>${esc(t.title)}</td><td>${statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${playPrincipal(t)}${versBtn(t)}</td><td style="text-align:right"><button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></td></tr>`;
+    const parada = !["buscando","descargando","en cola","esperando cola","descargado"].includes(t.status);
+    l += `<tr class="track"><td>${esc(t.title)}</td><td>${parada?`<span class="libre-go" title="Pulsa para buscarla ahora" onclick="buscarLibreOtraVez(${t.id})">${statusHTML(t)}</span> <button class="small" title="Buscar ahora" onclick="buscarLibreOtraVez(${t.id})">${t.status==="pendiente"?"▶ Buscar":"↻ Repetir"}</button>`:statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${playPrincipal(t)}${versBtn(t)}</td><td style="text-align:right"><button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></td></tr>`;
     if (open.has(t.id) && t.results.length) l += versionsHTML(t, 5);
   }
   $("tbl").innerHTML = l || `<tr><td colspan="5" class="muted">Escribe una búsqueda arriba.</td></tr>`;

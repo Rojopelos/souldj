@@ -3311,6 +3311,17 @@ class Handler(BaseHTTPRequestHandler):
                     t.pop("oculto", None)
             save_state()
             json_response(self, {"ok": True})
+        elif p == "/api/quitar_libre":
+            # quita una búsqueda de la lista (el archivo descargado, si lo hay, no se toca)
+            tid = b.get("id")
+            with LOCK:
+                STATE["libre"] = [x for x in STATE["libre"] if x["id"] != tid]
+                PENDING[:] = [e for e in PENDING if e[0]["id"] != tid]
+                WAITING[:] = [t for t in WAITING if t["id"] != tid]
+                PRIORITY[:] = [j for j in PRIORITY if not (len(j) > 1 and j[1] == tid)]
+                QUITADAS.add(tid)
+            save_state()
+            json_response(self, {"ok": True})
         elif p == "/api/borrar_libre":
             STATE["libre"] = [x for x in STATE["libre"] if x["status"] in ("buscando", "descargando", "en cola")]
             json_response(self, {"ok": True})

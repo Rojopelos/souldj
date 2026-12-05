@@ -74,6 +74,8 @@
     "Nombre de la lista": "List name",
     "Si lo dejas vacío se llamará": "If you leave it empty it will be called",
     "⬇ Guardar y descargar": "⬇ Save and download",
+    "Quitar esta búsqueda de la lista (no borra el archivo descargado)": "Remove this search from the list (the downloaded file is not deleted)",
+    "Para quitar búsquedas, cierra SoulDJ del todo y vuelve a abrirlo.": "To remove searches, close SoulDJ completely and open it again.",
     "ver log": "view log", "Ver log": "View log", "Buscar a mano": "Search manually", "📄 Log de Sockseek": "📄 Sockseek log", "Cerrar": "Close", "Cargando…": "Loading…", "No se pudo leer el log.": "Couldn't read the log.",
     "Ese log ya no existe (los logs se van borrando).": "That log no longer exists (old logs are deleted).",
     "Código 1 = Sockseek terminó sin conseguirlo. Casi siempre es que nadie compartía esa canción con ese nombre, que Soulseek no respondió a tiempo o que se cortó la conexión. Prueba la búsqueda manual con otro texto (sin «feat.», sin paréntesis…). El log tiene el detalle.": "Code 1 = Sockseek finished without success. It almost always means nobody was sharing that song under that name, Soulseek didn't answer in time or the connection dropped. Try a manual search with different text (no \"feat.\", no brackets…). The log has the details.",

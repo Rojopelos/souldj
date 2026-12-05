@@ -37,7 +37,10 @@
   .iaterm { margin-top:12px; background:#05080c; border:1px solid var(--line); border-radius:8px; padding:10px 14px;
             font:12.5px/1.65 ui-monospace, Consolas, monospace; color:#7ee787; min-height:7.2em; }
   .iaterm div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .exp { width:1240px; max-width:96vw; height:88vh; display:grid; grid-template-columns:300px minmax(0,1fr); gap:16px; padding:16px; }
+  section#explorar.on { display:flex; flex-direction:column; height:calc(100vh - var(--hdr, 64px) - var(--ftr, 36px)); padding-bottom:12px; overflow:hidden; }
+  .exp-tabla tr.sel td { background:rgba(79,179,255,.10); }
+  .exp-tabla td.ck { width:28px; }
+  .exp { flex:1; min-height:0; margin:0; display:grid; grid-template-columns:300px minmax(0,1fr); gap:16px; padding:16px; }
   .exp-side { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); padding-right:14px; }
   .exp-listas { flex:1; overflow:auto; min-height:0; }
   .exp-li { display:flex; align-items:center; gap:8px; padding:6px 4px; border-radius:6px; cursor:pointer; }
@@ -217,6 +220,7 @@
   <div class="tabs">
     <div class="tab" data-tab="origen">Origen de las pistas</div>
     <div class="tab on" data-tab="desc">Área de descargas</div>
+    <div class="tab" data-tab="explorar">Explorador de listas</div>
   </div>
   <div class="right"><button class="small" onclick="abrirInfo()" title="Versión, autoría y contacto">ℹ️</button><button class="small" onclick="abrirDonar()" title="Apoya el proyecto">💛 Donar</button><button class="small" onclick="abrirCuenta()" id="btn_cuenta">👤 Soulseek</button><button class="small" onclick="abrirMovil()" id="btn_movil" title="Ver y controlar SoulDJ desde el móvil">📱 Móvil</button><span class="langsel" title="Idioma / Language"><button class="small" data-lang="es" onclick="I18N.set('es')" title="Español"><svg viewBox="0 0 30 20" width="22" height="15" aria-hidden="true"><rect width="30" height="20" fill="#c60b1e"/><rect y="5" width="30" height="10" fill="#ffc400"/></svg></button><button class="small" data-lang="en" onclick="I18N.set('en')" title="English"><svg viewBox="0 0 60 30" width="22" height="15" aria-hidden="true"><clipPath id="ukc"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="ukt"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#ukc)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#ukt)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg></button></span></div>
 </header>
@@ -292,25 +296,14 @@
     <div class="bar" style="justify-content:flex-end"><button class="small" id="mv_new" onclick="movilActivar(true, true)" style="display:none">🔑 Cambiar código</button><button class="small primary" onclick="cerrarModal('movil_modal')">Cerrar</button></div>
   </div>
 </div>
-<div id="exp_modal" style="display:none; position:fixed; inset:0; z-index:52; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onmousedown="this._fondo=event.target===this" onclick="if(event.target===this&&this._fondo)cerrarModal('exp_modal')">
-  <div class="card exp">
-    <div class="exp-side">
-      <h2 style="font-size:18px; margin:0 0 4px">📚 Explorador de listas</h2>
-      <p class="muted" style="margin:0 0 8px; font-size:12px">Marca las listas que quieres ver juntas.</p>
-      <div class="bar" style="margin-bottom:6px; gap:6px"><button class="small" onclick="expTodas(true)">Todas</button><button class="small" onclick="expTodas(false)">Ninguna</button><input id="exp_fl" placeholder="Filtrar listas…" oninput="expPintarListas()" style="flex:1; min-width:0"></div>
-      <div id="exp_listas" class="exp-listas"></div>
-      <div class="bar" style="margin:8px 0 0"><button class="primary small" id="exp_add" onclick="expAnadir()" disabled title="Añade a la zona de descargas las listas marcadas">➕ Añadir marcadas a descargas</button></div>
-    </div>
-    <div class="exp-main">
-      <div class="bar" style="margin-bottom:6px; gap:8px">
-        <input id="exp_q" type="search" placeholder="Busca artista, título, año o género…" oninput="clearTimeout(EXP.t); EXP.t=setTimeout(expPintar,120)" style="flex:1; min-width:180px; font-size:15px">
-        <label style="display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px; margin:0; white-space:nowrap" title="Separa los temas por año (del más antiguo al más reciente), y dentro de cada año de la A a la Z"><input type="checkbox" id="exp_ano" onchange="saveUI('exp_ano',this.checked); expPintar()"> Agrupar por año</label>
-        <span class="muted" id="exp_count" style="white-space:nowrap"></span>
-        <button class="small" onclick="cerrarModal('exp_modal')">Cerrar</button>
-      </div>
-      <div class="exp-az" id="exp_az"></div>
-      <div class="exp-tabla" id="exp_scroll"><table><thead><tr><th>Artista</th><th>Título</th><th style="text-align:right">Año</th><th>Género</th><th>Listas</th></tr></thead><tbody id="exp_tb"></tbody></table></div>
-    </div>
+<div id="exp_nombre" style="display:none; position:fixed; inset:0; z-index:56; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onmousedown="this._fondo=event.target===this" onclick="if(event.target===this&&this._fondo)cerrarModal('exp_nombre')">
+  <div class="card" style="width:480px; max-width:92vw">
+    <h2 style="font-size:18px">⬇ Descargar selección</h2>
+    <p class="muted" style="margin:0 0 8px"><span id="exn_n"></span> Se guardan como una lista nueva en la carpeta de listas y empiezan a descargarse.</p>
+    <label>Nombre de la lista</label>
+    <input type="text" id="exn_q" style="width:100%" onkeydown="if(event.key==='Enter')expGuardarSel();if(event.key==='Escape')cerrarModal('exp_nombre')">
+    <p class="muted" style="margin:6px 0 10px; font-size:12px">Si lo dejas vacío se llamará <b id="exn_def"></b>.</p>
+    <div class="bar" style="justify-content:flex-end; margin:0"><button class="small" onclick="cerrarModal('exp_nombre')">Cancelar</button><button class="primary" id="exn_si" onclick="expGuardarSel()">⬇ Guardar y descargar</button></div>
   </div>
 </div>
 <div id="exp_borrar" style="display:none; position:fixed; inset:0; z-index:56; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onmousedown="this._fondo=event.target===this" onclick="if(event.target===this&&this._fondo)cerrarModal('exp_borrar')">
@@ -515,7 +508,7 @@
       <div class="grow" style="min-width:220px"><label>Lista</label><select id="lista"></select></div>
       <button onclick="cargar()" style="margin-top:18px" title="Añade la lista a la zona de descargas sin quitar las que ya hay">➕ Añadir a descargas</button>
     </div>
-    <div class="bar" style="margin-bottom:18px"><button onclick="abrir('listas')" title="Abre la carpeta donde se guardan las listas (CSV)">📁 Carpeta de listas</button><button onclick="abrirExplorador()" title="Ve juntas, ordenadas de la A a la Z y con buscador, las listas que marques; desde aquí también puedes eliminar listas">📚 Explorador de listas</button><span class="muted" id="ruta_listas" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0"></span></div>
+    <div class="bar" style="margin-bottom:18px"><button onclick="abrir('listas')" title="Abre la carpeta donde se guardan las listas (CSV)">📁 Carpeta de listas</button><button onclick="showTab('explorar')" title="Ve juntas, ordenadas de la A a la Z y con buscador, las listas que marques; desde aquí también puedes eliminar listas">📚 Explorador de listas</button><span class="muted" id="ruta_listas" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0"></span></div>
     <div class="bar">
       <div class="grow"><label>Carpeta de descargas</label><input type="text" id="carpeta" onchange="guardarConfig()"></div>
       <button onclick="examinar()" style="margin-top:18px">Examinar…</button>
@@ -584,6 +577,34 @@
   </div>
 </section>
 
+<!-- 4. EXPLORADOR DE LISTAS -->
+<section id="explorar">
+  <div class="card exp">
+    <div class="exp-side">
+      <h2 style="font-size:18px; margin:0 0 4px">📚 Listas de la carpeta</h2>
+      <p class="muted" style="margin:0 0 8px; font-size:12px">Marca las listas que quieres ver juntas.</p>
+      <div class="bar" style="margin-bottom:6px; gap:6px"><button class="small" onclick="expTodas(true)">Todas</button><button class="small" onclick="expTodas(false)">Ninguna</button><input id="exp_fl" placeholder="Filtrar listas…" oninput="expPintarListas()" style="flex:1; min-width:0"></div>
+      <div id="exp_listas" class="exp-listas"></div>
+      <div class="bar" style="margin:8px 0 0"><button class="small" onclick="abrir('listas')" title="Abre la carpeta donde se guardan las listas (CSV)">📁 Carpeta de listas</button></div>
+    </div>
+    <div class="exp-main">
+      <div class="bar" style="margin-bottom:6px; gap:8px">
+        <input id="exp_q" type="search" placeholder="Busca artista, título, año o género…" oninput="clearTimeout(EXP.t); EXP.t=setTimeout(expPintar,120)" style="flex:1; min-width:180px; font-size:15px">
+        <label style="display:flex; gap:6px; align-items:center; color:var(--text); font-size:14px; margin:0; white-space:nowrap" title="Separa los temas por año (del más antiguo al más reciente), y dentro de cada año de la A a la Z"><input type="checkbox" id="exp_ano" onchange="saveUI('exp_ano',this.checked); expPintar()"> Agrupar por año</label>
+        <span class="muted" id="exp_count" style="white-space:nowrap"></span>
+      </div>
+      <div class="bar" style="margin-bottom:6px; gap:8px">
+        <button class="primary" id="exp_desc" onclick="expPedirNombre()" disabled title="Guarda los temas marcados como una lista nueva y los descarga">⬇ Descargar selección <span id="exp_nsel"></span></button>
+        <button class="small" id="exp_limpiar" onclick="expSelLimpiar()" style="display:none">Quitar marcas</button>
+        <span class="muted" style="font-size:12px">Marca los temas que quieras; la casilla de la cabecera marca o desmarca todos los que se ven.</span>
+      </div>
+      <div class="exp-az" id="exp_az"></div>
+      <div class="exp-tabla" id="exp_scroll"><table><thead><tr><th style="width:28px"><input type="checkbox" id="exp_selall" onchange="expSelVisibles(this.checked)" title="Marcar o desmarcar todos los temas que se ven"></th><th>Artista</th><th>Título</th><th style="text-align:right">Año</th><th>Género</th><th>Listas</th></tr></thead><tbody id="exp_tb"></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+
 <script>
 let S = {tracks:[], libre:[]}, open = new Set(), filtro = "todos", sel = new Set();
 const $ = id => document.getElementById(id);
@@ -598,6 +619,7 @@ document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
   document.querySelectorAll("section").forEach(s=>s.classList.toggle("on", s.id===t.dataset.tab));
   if (t.dataset.tab==="origen") cargarPeticiones();
   if (t.dataset.tab==="desc") cargarListas();
+  if (t.dataset.tab==="explorar") abrirExplorador();
 });
 document.querySelectorAll("#filters button").forEach(b=>b.onclick=()=>{filtro=b.dataset.f; saveUI("filtro",filtro);document.querySelectorAll("#filters button").forEach(x=>x.classList.toggle("on",x===b));render();});
 
@@ -844,13 +866,12 @@ let INFO = null;
 async function cargarInfo(){ if (!INFO) INFO = await api("/api/info"); return INFO; }
 cargarInfo().then(i => { $("foot_ver").textContent = "SoulDJ " + i.version; });
 // --- explorador de listas: varias listas juntas, de la A a la Z, con buscador
-const EXP = { info:[], sel:new Set(), datos:{}, t:null, borrar:"" };
+const EXP = { info:[], sel:new Set(), datos:{}, t:null, borrar:"", selT:new Map(), vis:[] };
 const EXP_COL = ["#ff7a45","#e3b505","#2bb3a3","#7a6cf0","#4fb3ff","#ff6bb5","#8bd450","#c08a5a","#b48cff","#ff6b6b"];
 const expNorm = s => String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const expNom = f => f.replace(/\.csv$/i,"");
 function expColor(f){ const i = [...EXP.sel].sort((a,b)=>a.localeCompare(b,"es",{numeric:true})).indexOf(f); return i < 0 ? "" : EXP_COL[i % EXP_COL.length]; }
 async function abrirExplorador(){
-  $("exp_modal").style.display = "flex";
   if (!EXP.cargado) { (UI.exp_sel||[]).forEach(f => EXP.sel.add(f)); $("exp_ano").checked = !!UI.exp_ano; EXP.cargado = true; }
   const r = await api("/api/listas_info", {});
   EXP.info = r.listas.sort((a,b)=>a.archivo.localeCompare(b.archivo,"es",{sensitivity:"base", numeric:true}));
@@ -865,7 +886,6 @@ function expPintarListas(){
       <span class="dot" style="${c?`background:${c};border-color:${c}`:""}"></span><span class="nm">${x.abierta?"⬇ ":""}${esc(expNom(x.archivo))}</span><span class="n">${x.n==null?"?":x.n}</span>
       <button class="x" title="Eliminar esta lista" data-f="${esc(x.archivo)}" onclick="event.preventDefault(); expBorrar(this.dataset.f)">✕</button></label>`;
   }).join("") || '<p class="muted">No hay listas en la carpeta.</p>';
-  $("exp_add").disabled = !EXP.sel.size;
 }
 async function expMarcar(f, on){ on ? EXP.sel.add(f) : EXP.sel.delete(f); saveUI("exp_sel", [...EXP.sel]); expPintarListas(); await expCargarDatos(); }
 async function expTodas(on){ EXP.info.forEach(x => on ? EXP.sel.add(x.archivo) : EXP.sel.delete(x.archivo)); saveUI("exp_sel", [...EXP.sel]); expPintarListas(); await expCargarDatos(); }
@@ -891,7 +911,7 @@ function expPintar(){
     for (const [a,t,y,g] of filas) {
       const k = expNorm(String(a).split(/,| feat\.? | ft\.? | & /i)[0]).replace(/[^a-z0-9]/g,"") + "|" + expNorm(t).replace(/[^a-z0-9]/g,"");
       let e = temas.get(k);
-      if (!e) { e = {a, t, y, g, l:[]}; e.k = expNorm([a,t,y,g].join(" ")); temas.set(k, e); }
+      if (!e) { e = {a, t, y, g, l:[], key:k}; e.k = expNorm([a,t,y,g].join(" ")); temas.set(k, e); }
       if (!e.g && g) e.g = g;
       if (!e.l.includes(f)) e.l.push(f);
     }
@@ -904,14 +924,17 @@ function expPintar(){
   const letra = porAno ? ano : e => { const c = expNorm(e.a).charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : "#"; };
   const sid = L => L==="#" ? "num" : L.replace(/\W/g,"_");
   let h = "", cur = null; const vistas = new Set();
-  for (const e of v.slice(0, 5000)) {
+  EXP.vis = v.slice(0, 5000);
+  EXP.vis.forEach((e, i) => {
     const L = letra(e);
-    if (L !== cur) { cur = L; vistas.add(L); h += `<tr class="L" id="expL-${sid(L)}"><td colspan="5"><span>${esc(L)}</span></td></tr>`; }
-    h += `<tr><td class="a">${expHi(e.a,ws)}</td><td>${expHi(e.t,ws)}</td><td class="y">${expHi(e.y,ws)}</td><td class="g">${expHi(e.g,ws)}</td><td class="dots">${e.l.map(f=>`<i style="background:${expColor(f)}" title="${esc(expNom(f))}"></i>`).join("")}</td></tr>`;
-  }
-  $("exp_tb").innerHTML = h || `<tr><td colspan="5" class="muted" style="padding:30px 8px">${EXP.sel.size ? "Ningún tema coincide con la búsqueda." : "Marca a la izquierda una o varias listas para verlas aquí."}</td></tr>`;
+    if (L !== cur) { cur = L; vistas.add(L); h += `<tr class="L" id="expL-${sid(L)}"><td colspan="6"><span>${esc(L)}</span></td></tr>`; }
+    const on = EXP.selT.has(e.key);
+    h += `<tr data-i="${i}" class="${on?"sel":""}"><td class="ck"><input type="checkbox" ${on?"checked":""}></td><td class="a">${expHi(e.a,ws)}</td><td>${expHi(e.t,ws)}</td><td class="y">${expHi(e.y,ws)}</td><td class="g">${expHi(e.g,ws)}</td><td class="dots">${e.l.map(f=>`<i style="background:${expColor(f)}" title="${esc(expNom(f))}"></i>`).join("")}</td></tr>`;
+  });
+  $("exp_tb").innerHTML = h || `<tr><td colspan="6" class="muted" style="padding:30px 8px">${EXP.sel.size ? "Ningún tema coincide con la búsqueda." : "Marca a la izquierda una o varias listas para verlas aquí."}</td></tr>`;
   const total = [...EXP.sel].reduce((s,f)=>s+(Array.isArray(EXP.datos[f])?EXP.datos[f].length:0),0);
   $("exp_count").textContent = !EXP.sel.size ? "" : ws.length ? `${v.length} de ${lista.length} temas` : `${lista.length} temas${total>lista.length?` (${total-lista.length} repetidos unidos)`:""}`;
+  expSelInfo();
   $("exp_az").innerHTML = (porAno ? [...vistas] : ["#",..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"]).map(c => `<a class="${vistas.has(c)?"":"off"}" onclick="expIr('${sid(c)}')">${esc(c)}</a>`).join("");
 }
 function expIr(L){ const r = $("expL-"+L), s = $("exp_scroll"); if (r) s.scrollTop = r.offsetTop - 34; }
@@ -926,13 +949,57 @@ async function expBorrarSi(){
   expPintarListas(); expPintar(); cargarListas(); await refresh();
   $("status").textContent = `«${expNom(f)}» eliminada (está en la Papelera de la carpeta de listas).`;
 }
-async function expAnadir(){
-  const fs = [...EXP.sel]; let ids = [];
-  for (const f of fs) { const r = await api("/api/cargar", {lista:f}); if (r.ids) ids = ids.concat(r.ids); }
+// selección de temas en el listado: se guardan como lista nueva y se descargan
+function expSelInfo(){
+  const n = EXP.selT.size;
+  $("exp_desc").disabled = !n; $("exp_nsel").textContent = n ? `(${n})` : ""; $("exp_limpiar").style.display = n ? "" : "none";
+  const vis = EXP.vis.length && EXP.vis.every(e => EXP.selT.has(e.key)), alguno = EXP.vis.some(e => EXP.selT.has(e.key));
+  $("exp_selall").checked = vis; $("exp_selall").indeterminate = alguno && !vis;
+}
+function expSelUno(i, on){
+  const e = EXP.vis[i]; if (!e) return;
+  on ? EXP.selT.set(e.key, [e.a, e.t, e.y, e.g]) : EXP.selT.delete(e.key);
+  const tr = document.querySelector(`#exp_tb tr[data-i="${i}"]`); if (tr) tr.classList.toggle("sel", on);
+  expSelInfo();
+}
+document.addEventListener("click", ev => {
+  const tr = ev.target.closest && ev.target.closest("#exp_tb tr[data-i]"); if (!tr) return;
+  if (String(getSelection()).length && ev.target.tagName !== "INPUT") return;   // seleccionando texto: no marca
+  const i = +tr.dataset.i, cb = tr.querySelector("input");
+  if (ev.target !== cb) cb.checked = !cb.checked;
+  expSelUno(i, cb.checked);
+});
+function expSelVisibles(on){ EXP.vis.forEach(e => on ? EXP.selT.set(e.key, [e.a, e.t, e.y, e.g]) : EXP.selT.delete(e.key)); expPintar(); }
+function expSelLimpiar(){ EXP.selT.clear(); expPintar(); }
+function expNombreDef(){
+  const d = new Date(), base = `Selección ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const hay = new Set(EXP.info.map(x => x.archivo.toLowerCase()));
+  let f = base, n = 1; while (hay.has((f + ".csv").toLowerCase())) f = `${base}.${n++}`;
+  return f;
+}
+function expPedirNombre(){
+  if (!EXP.selT.size) return;
+  const n = EXP.selT.size;
+  $("exn_n").textContent = `${n} ${n===1?"tema marcado.":"temas marcados."}`;
+  $("exn_def").textContent = expNombreDef(); $("exn_q").value = "";
+  $("exp_nombre").style.display = "flex"; $("exn_q").focus();
+}
+async function expGuardarSel(){
+  $("exn_si").disabled = true;
+  const r = await api("/api/guardar_seleccion", {nombre:$("exn_q").value.trim(), filas:[...EXP.selT.values()]})
+    .catch(() => ({error:"Esta función necesita reiniciar SoulDJ: ciérralo del todo y vuelve a abrirlo."}));
+  $("exn_si").disabled = false;
+  if (r.error) { alert(r.error); return; }
+  cerrarModal("exp_nombre");
+  EXP.selT.clear(); EXP.info.push({archivo:r.archivo, n:r.ids.length, abierta:true});
+  EXP.info.sort((a,b)=>a.archivo.localeCompare(b.archivo,"es",{sensitivity:"base", numeric:true}));
+  expPintarListas(); expPintar(); cargarListas();
   await refresh();
-  const nuevos = new Set(ids); S.tracks.filter(t=>nuevos.has(t.id) && !t.final && !t.oculto).forEach(t=>sel.add(t.id));
-  cerrarModal("exp_modal"); mostrarNuevos(ids);
-  $("status").textContent = `${fs.length} ${fs.length===1?"lista añadida":"listas añadidas"} a descargas`;
+  showTab("desc");
+  const ids = (r.ids||[]).filter(id => { const t = S.tracks.find(x => x.id === id); return t && !t.final; });
+  if (ids.length) await ejecutar("auto", ids);
+  mostrarNuevos(r.ids||[]);
+  $("status").textContent = `«${r.archivo.replace(/\.csv$/i,"")}» guardada y descargándose (${(r.ids||[]).length} temas)`;
 }
 function cerrarModal(id){ $(id).style.display = "none"; }
 async function abrirInfo(){

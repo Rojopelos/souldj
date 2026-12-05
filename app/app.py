@@ -2981,6 +2981,25 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:
                     res[f] = {"error": str(e)}
             json_response(self, {"listas": res})
+        elif p == "/api/guardar_seleccion":
+            # temas marcados en el explorador: se guardan como lista nueva y se añaden a descargas
+            filas = [r for r in b.get("filas", []) if isinstance(r, list) and len(r) >= 2 and str(r[1]).strip()]
+            if not filas:
+                return json_response(self, {"error": "No hay temas marcados"})
+            base = safe_filename(re.sub(r"(?i)\.csv$", "", (b.get("nombre") or "").strip())) or ("Selección " + time.strftime("%Y-%m-%d"))
+            fname, n = base + ".csv", 1
+            while os.path.exists(os.path.join(LISTS_DIR, fname)):
+                fname = "%s.%d.csv" % (base, n)
+                n += 1
+            with open(os.path.join(LISTS_DIR, fname), "w", newline="", encoding="utf-8-sig") as f:
+                w = csv.writer(f)
+                w.writerow(["Year", "Artist", "Title", "Genre"])
+                for r in filas:
+                    r = (list(r) + ["", "", "", ""])[:4]
+                    w.writerow([r[2], r[0], r[1], r[3]])
+            load_list(fname)
+            ids = [t["id"] for t in STATE["tracks"] if t.get("lista") == fname]
+            json_response(self, {"ok": True, "archivo": fname, "ids": ids})
         elif p == "/api/borrar_lista":
             json_response(self, borrar_lista(b.get("archivo", "")))
         elif p == "/api/ver_lista":

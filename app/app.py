@@ -728,6 +728,30 @@ def unload_list(name):
     return True
 
 
+def borrar_lista(archivo):
+    """Saca un CSV de la carpeta de listas: se mueve a «listas/Papelera» (se puede recuperar a mano).
+    Si estaba en la zona de descargas, antes se quita de ella. No toca ningún archivo de música."""
+    f = os.path.basename(archivo or "")
+    src = os.path.join(LISTS_DIR, f)
+    if not f.lower().endswith(".csv") or not os.path.isfile(src):
+        return {"error": "No existe esa lista"}
+    if f in STATE.get("listas", []):
+        unload_list(f)
+    pap = os.path.join(LISTS_DIR, "Papelera")
+    os.makedirs(pap, exist_ok=True)
+    dst = os.path.join(pap, f)
+    if os.path.exists(dst):
+        dst = os.path.join(pap, "%s (%s).csv" % (f[:-4], time.strftime("%Y-%m-%d %H%M%S")))
+    try:
+        shutil.move(src, dst)
+    except OSError as e:
+        return {"error": "No se pudo mover: %s (¿la tienes abierta en Excel?)" % e}
+    if CFG.get("ultima_lista") == f:
+        CFG["ultima_lista"] = STATE.get("lista", "")
+        save_config()
+    return {"ok": True, "papelera": pap}
+
+
 QUITADAS = set()   # ids de temas de listas quitadas: si un trabajo pendiente los nombra, se ignora
 
 
@@ -2936,6 +2960,29 @@ class Handler(BaseHTTPRequestHandler):
                     JOBS.put(("track", t["id"], True))
                     n += 1
             json_response(self, {"ok": True, "n": n})
+        elif p == "/api/listas_info":
+            # para el explorador: cada CSV de la carpeta con su número de temas
+            out = []
+            for f in os.listdir(LISTS_DIR):
+                if not f.lower().endswith(".csv"):
+                    continue
+                try:
+                    n = len(read_list(os.path.join(LISTS_DIR, f)))
+                except Exception:
+                    n = None
+                out.append({"archivo": f, "n": n, "abierta": f in STATE.get("listas", [])})
+            json_response(self, {"listas": out, "carpeta": LISTS_DIR})
+        elif p == "/api/explorar_listas":
+            res = {}
+            for f in b.get("archivos", [])[:200]:
+                f = os.path.basename(f)
+                try:
+                    res[f] = [[t["artist"], t["title"], t["year"], t["genre"]] for t in read_list(os.path.join(LISTS_DIR, f))]
+                except Exception as e:
+                    res[f] = {"error": str(e)}
+            json_response(self, {"listas": res})
+        elif p == "/api/borrar_lista":
+            json_response(self, borrar_lista(b.get("archivo", "")))
         elif p == "/api/ver_lista":
             try:
                 path = os.path.join(LISTS_DIR, os.path.basename(b.get("archivo", "")))

@@ -854,27 +854,30 @@ def existing_final(t):
     return None
 
 
-def do_search(t):
+def do_search(t, rol="busqueda"):
     t["status"] = "buscando"
-    STATE["cur_busq"] = "Buscando: %s - %s" % (t["artist"], t["title"])
+    estado_key = "cur_manual" if rol == "manual" else "cur_busq"
+    STATE[estado_key] = ("Buscando a mano: %s" % t["title"]) if rol == "manual" else "Buscando: %s - %s" % (t["artist"], t["title"])
     if t.get("free"):
         query = t["s_title"]
     else:
         query = "artist=%s, title=%s" % (t["s_artist"], t["s_title"]) if t["s_artist"] else "title=%s" % t["s_title"]
     args = [query, "-s", "--print", "json-all", "--format", ",".join(CFG["formatos"]),
             "--min-bitrate", str(CFG["bitrate_minimo"]), "--search-timeout", str(CFG["tiempo_busqueda_ms"])]
-    SEARCH_RUN["tid"] = t["id"]
+    if rol == "busqueda":
+        SEARCH_RUN["tid"] = t["id"]
     try:
-        rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=90, rol="busqueda")
+        rc, out = run_sockseek(args, "busqueda %s - %s" % (t["artist"], t["title"]), timeout=90, rol=rol)
     finally:
-        SEARCH_RUN["tid"] = None
-    if PREEMPT["tid"] == t["id"]:
+        if rol == "busqueda":
+            SEARCH_RUN["tid"] = None
+    if rol == "busqueda" and PREEMPT["tid"] == t["id"]:
         PREEMPT["tid"] = None
         t["status"], t["error"] = "pendiente", ""
         raise Preempted()
     if not getattr(CONN, "ok", True):
         t["status"], t["error"] = "pendiente", pausa_texto() + "."
-        t["log"] = os.path.basename(LAST_LOG["s" if aux_enabled("busqueda") else "p"])
+        t["log"] = os.path.basename(LAST_LOG[("m" if rol == "manual" else "s") if aux_enabled(rol) else "p"])
         raise SinConexion()
     if re.search(r"invalidpass|invalid password|invalidusername", out, re.I):
         t["status"] = "error"
@@ -1585,6 +1588,8 @@ def worker():
                             if t.get("free"):
                                 try:
                                     do_search(t)
+                                    if t["status"] == "encontrado":
+                                        libre_descargar(t)
                                 except (Preempted, SinConexion):
                                     raise
                                 except Exception as e:
@@ -1636,6 +1641,84 @@ def worker():
 
 
 SEARCHING = {"v": False}
+
+# ----------------------------------------------------------------- búsquedas libres (pestaña Búsqueda manual)
+# Van por su propio hilo y su propia cuenta (<usuario>_manual), sin esperar a las búsquedas de las listas:
+# de una en una; al acabar cada búsqueda se manda a descargar su mejor versión (delante de la cola) y arranca la siguiente.
+LIBRE_Q = queue.Queue()
+
+
+def libre_usa_hilo():
+    return bool(SESSION["manual"] and search_account("manual"))
+
+
+def encolar_libre(t):
+    t["status"], t["error"] = "en cola", ""
+    STATE["stop"] = False
+    if libre_usa_hilo():
+        LIBRE_Q.put(t["id"])
+    else:
+        PRIORITY.append(("track", t["id"], False))   # sin cuenta propia: delante de las búsquedas de las listas
+    update_busy()
+
+
+def libre_descargar(t):
+    """Tras buscar: descarga directa de la mejor versión cuyo nombre contiene todas las palabras buscadas."""
+    if t.get("final") or not t.get("results"):
+        return
+    palabras = [w for w in norm(t["s_title"]).split() if len(w) > 1]
+    pool = [r for r in t["results"] if all(w in norm(r["filename"]) for w in palabras)]
+    if not pool:
+        t["status"] = "encontrado"
+        t["error"] = "Ningún archivo coincide con todas las palabras: elige una versión de la lista"
+        return
+    ids = {r["idx"] for r in pool}
+    best = (best_original(dict(t, results=[x for x in pool if x.get("user") not in BAD_USERS]))
+            or best_original(dict(t, results=pool)))
+    if not best:
+        t["status"] = "solo versiones"
+        t["error"] = "No hay versión original; elige una de la lista"
+        return
+    # si esta fuente falla, los reintentos solo prueban archivos que coinciden con la búsqueda
+    t["tried"] = [r["idx"] for r in t["results"] if r["idx"] not in ids] + [best["idx"]]
+    t["intentos"] = 1
+    t["status"] = "en cola"
+    best["state"] = "en cola"
+    PENDING.insert(0, (t, best, True))
+
+
+def libre_worker():
+    while True:
+        tid = LIBRE_Q.get()
+        try:
+            t = find_track(tid)
+            if not t or not t.get("free") or t["status"] != "en cola" or STATE["stop"]:
+                continue
+            while en_pausa() and not STATE["stop"]:
+                time.sleep(1)
+            MANUAL_RUN["n"] += 1
+            update_busy()
+            try:
+                with MANUAL_LOCK:
+                    try:
+                        do_search(t, rol="manual")
+                        if t["status"] == "encontrado":
+                            libre_descargar(t)
+                    except SinConexion:
+                        LIBRE_Q.put(tid)   # se repite al acabar la pausa
+                        t["status"] = "en cola"
+                    except Exception as e:
+                        t["status"], t["error"] = "error", str(e)[:300]
+            finally:
+                MANUAL_RUN["n"] -= 1
+                STATE["cur_manual"] = ""
+                save_state()
+                update_busy()
+        finally:
+            LIBRE_Q.task_done()
+
+
+threading.Thread(target=libre_worker, daemon=True).start()
 MANUAL_RUN = {"n": 0}
 BATCH = {"running": False}
 
@@ -3205,8 +3288,7 @@ class Handler(BaseHTTPRequestHandler):
             t = {"id": FREE_ID[0], "free": True, "artist": "", "title": q, "year": "", "genre": "", "s_artist": "", "s_title": q,
                  "status": "en cola", "results": [], "final": "", "final_cat": "", "error": ""}
             STATE["libre"].insert(0, t)
-            STATE["stop"] = False
-            JOBS.put(("track", t["id"], False))
+            encolar_libre(t)
             json_response(self, {"ok": True, "id": t["id"]})
         elif p == "/api/config":
             if "carpeta_descargas" in b and b["carpeta_descargas"]:
@@ -3351,6 +3433,10 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, {"ok": bool(r)})
         elif p == "/api/reintentar":
             t = find_track(b["id"])
+            if t and t.get("free"):
+                t["results"], t["final"], t["tried"] = [], "", []
+                encolar_libre(t)
+                return json_response(self, {"ok": True})
             if t:
                 t["results"], t["status"], t["error"] = [], "en cola", ""
                 STATE["stop"] = False   # la ha pedido el usuario: vale aunque antes se pulsara «Parar»
@@ -3366,6 +3452,12 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     JOBS.get_nowait()
                     JOBS.task_done()
+                except Exception:
+                    break
+            while not LIBRE_Q.empty():
+                try:
+                    LIBRE_Q.get_nowait()
+                    LIBRE_Q.task_done()
                 except Exception:
                     break
             PENDING.clear()

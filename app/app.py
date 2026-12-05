@@ -289,8 +289,11 @@ class SinConexion(Exception):
 # Si el servidor de Soulseek deja de responder (caído o limitando conexiones desde tu IP por demasiados inicios de
 # sesión), SoulDJ deja de intentarlo un rato en vez de insistir, y cada vez espera más: 2, 4, 8, 16 y 30 min.
 PAUSA = {"hasta": 0.0, "nivel": 0}
-LANZAR = {"ultimo": 0.0, "lock": threading.Lock()}
-SEPARACION_LOGIN = 4.0   # segundos mínimos entre dos conexiones nuevas a Soulseek
+LANZAR = {"ultimo": 0.0, "lock": threading.Lock(), "hist": []}
+SEPARACION_LOGIN = 8.0   # segundos mínimos entre dos conexiones nuevas a Soulseek
+# Cada búsqueda o descarga es una sesión nueva (un login). El servidor de Soulseek bloquea la IP si recibe
+# demasiados logins seguidos, da igual con cuántas cuentas: se limita el total por minuto entre TODAS las cuentas.
+LOGINS_POR_MINUTO = 5
 
 
 def en_pausa():
@@ -376,7 +379,17 @@ def run_sockseek(args, label, timeout=600, rol="descarga"):
         falta = LANZAR["ultimo"] + SEPARACION_LOGIN - time.time()
         if falta > 0:
             time.sleep(falta)
+        maxpm = max(1, int(CFG.get("logins_por_minuto", LOGINS_POR_MINUTO)))
+        LANZAR["hist"] = [x for x in LANZAR["hist"] if time.time() - x < 60]
+        if len(LANZAR["hist"]) >= maxpm:
+            time.sleep(max(0.0, 60 - (time.time() - LANZAR["hist"][0])))
         LANZAR["ultimo"] = time.time()
+        LANZAR["hist"].append(LANZAR["ultimo"])
+    if en_pausa() and label != "prueba cuenta":   # mientras esperaba turno, otra sesión detectó el bloqueo
+        if lock:
+            lock.release()
+        CONN.ok = False
+        return 1, ""
     # la salida va a un archivo que se va leyendo: si Soulseek no responde al conectar, una búsqueda se corta en
     # segundos en vez de quedarse reintentando hasta el tiempo máximo
     salida = os.path.join(TMP_DIR, "out_%s_%s.txt" % (key, uuid.uuid4().hex[:6]))

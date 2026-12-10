@@ -12,7 +12,7 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,
@@ -3232,7 +3232,9 @@ class Handler(BaseHTTPRequestHandler):
                                                 "spotify_ok": bool(CFG.get("spotify_id") and CFG.get("spotify_secret"))},
                                      "current": estado_actual(), "cuentas": cuentas_info(), "pendientes": JOBS.qsize() + len(PENDING),
                                      "analisis": {"cola": ANALYSIS_Q.qsize(), "actual": ANALYSIS["current"], "ok": ANALYSIS["ok"], "error": ANALYSIS["error"]},
-                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": velocidad_total(), "actualizar": hay_actualizacion(), "motor": "daemon" if DAEMON["ok"] else "local", "bajando": sum(1 for t in STATE["tracks"] + STATE["libre"] if t.get("status") == "descargando"),
+                                     "interrumpidos": sum(1 for t in STATE["tracks"] if t.get("interrumpido") and not t.get("final")), "speed": velocidad_total(), "actualizar": hay_actualizacion(), "nueva": (dict({k: v for k, v in UPD["ultima"].items() if k in ("version", "url")},
+               estado=UPD["estado"], progreso=UPD["progreso"], error=UPD["error"], auto=bool(CFG.get("actualizar_auto")))
+               if UPD["ultima"] else None), "motor": "daemon" if DAEMON["ok"] else "local", "bajando": sum(1 for t in STATE["tracks"] + STATE["libre"] if t.get("status") == "descargando"),
                                      "destino": CFG["carpeta_descargas"], "msg": STATE["msg"]})
         else:
             self.send_error(404)
@@ -3740,6 +3742,15 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
             json_response(self, {"ok": True})
+        elif p == "/api/actualizar":
+            if b.get("auto") is not None:
+                CFG["actualizar_auto"] = bool(b["auto"])
+                save_config()
+            if b.get("comprobar"):
+                comprobar_actualizacion()
+            if b.get("instalar"):
+                threading.Thread(target=instalar_actualizacion, daemon=True).start()
+            json_response(self, {"ok": True, "nueva": UPD["ultima"] and UPD["ultima"]["version"], "auto": bool(CFG.get("actualizar_auto"))})
         elif p == "/api/reiniciar":
             json_response(self, {"ok": True})
             reiniciar_app()
@@ -4035,6 +4046,163 @@ def hay_actualizacion():
     return bool(HUELLA_ARRANQUE) and _huella_app() not in (None, HUELLA_ARRANQUE)
 
 
+# ----------------------------------------------------------------- actualizaciones desde GitHub
+# Al arrancar (y cada 6 h) se mira la última release de GitHub. Si es más nueva, la interfaz avisa y ofrece
+# «Actualizar ahora»; con «actualizar_auto» se instala sola en cuanto SoulDJ no está buscando ni descargando.
+# Instalado: se baja el instalador de esa plataforma y un pequeño script lo aplica cuando SoulDJ se cierra y lo
+# vuelve a abrir. Versión de código (C:\SOULSEEK): se bajan los archivos del programa y se reinicia.
+UPD = {"ultima": None, "estado": "", "progreso": 0, "error": "", "comprobado": 0}
+REPO_API = "https://api.github.com/repos/Rojopelos/souldj/releases/latest"
+
+
+def _ver(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
+
+
+def _asset_plataforma(assets):
+    nombres = {x.get("name", ""): x for x in assets}
+    if sys.platform == "win32":
+        quiero = ["SoulDJ-Setup.exe"]
+    elif sys.platform == "darwin":
+        import platform
+        arm = platform.machine().lower() in ("arm64", "aarch64")
+        quiero = ["SoulDJ-macOS-AppleSilicon.dmg" if arm else "SoulDJ-macOS-Intel.dmg"]
+    else:
+        quiero = ["SoulDJ-Linux-x64.tar.gz"]
+    for q in quiero:
+        if q in nombres:
+            return nombres[q]
+    return None
+
+
+def comprobar_actualizacion():
+    try:
+        req = urllib.request.Request(REPO_API, headers={"User-Agent": "SoulDJ/%s" % APP_VERSION, "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        UPD["comprobado"] = time.time()
+        tag = d.get("tag_name", "")
+        if _ver(tag) > _ver(APP_VERSION):
+            UPD["ultima"] = {"version": tag.lstrip("v"), "tag": tag, "url": d.get("html_url", ""),
+                             "notas": (d.get("body") or "")[:4000], "asset": _asset_plataforma(d.get("assets", [])),
+                             "zip": "https://codeload.github.com/Rojopelos/souldj/zip/refs/tags/%s" % tag}
+        else:
+            UPD["ultima"] = None
+    except Exception as e:
+        UPD["error_check"] = str(e)[:200]
+
+
+def bajar(url, destino):
+    req = urllib.request.Request(url, headers={"User-Agent": "SoulDJ/%s" % APP_VERSION})
+    with urllib.request.urlopen(req, timeout=60) as r, open(destino + ".part", "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        hecho = 0
+        while True:
+            b = r.read(1 << 16)
+            if not b:
+                break
+            f.write(b)
+            hecho += len(b)
+            if total:
+                UPD["progreso"] = int(hecho * 100 / total)
+    os.replace(destino + ".part", destino)
+
+
+def _lanzar_ayudante(script, ext):
+    path = os.path.join(TMP_DIR, "actualizar_souldj" + ext)
+    with open(path, "w", encoding="utf-8", newline="\r\n" if ext == ".cmd" else "\n") as f:
+        f.write(script)
+    if ext == ".cmd":
+        subprocess.Popen(["cmd", "/c", path], cwd=TMP_DIR, creationflags=0x00000008 | 0x00000200, close_fds=True)
+    else:
+        os.chmod(path, 0o755)
+        subprocess.Popen(["/bin/sh", path], cwd=TMP_DIR, start_new_session=True, close_fds=True,
+                         stdout=open(os.path.join(LOG_DIR, "actualizacion.log"), "ab"), stderr=subprocess.STDOUT)
+
+
+def instalar_actualizacion():
+    u = UPD["ultima"]
+    if not u or UPD["estado"] in ("bajando", "instalando"):
+        return
+    UPD["estado"], UPD["progreso"], UPD["error"] = "bajando", 0, ""
+    pid = os.getpid()
+    try:
+        os.makedirs(TMP_DIR, exist_ok=True)
+        if not FROZEN:
+            # versión de código: se reemplazan los archivos del programa (no la configuración, el estado ni los logs)
+            z = os.path.join(TMP_DIR, "souldj-%s.zip" % u["version"])
+            bajar(u["zip"], z)
+            UPD["estado"] = "instalando"
+            import zipfile
+            with zipfile.ZipFile(z) as zf:
+                for n in zf.namelist():
+                    partes = n.split("/", 1)
+                    if len(partes) < 2 or not partes[1].startswith("app/") or n.endswith("/"):
+                        continue
+                    rel = partes[1][4:]
+                    if rel.split("/")[0] in ("config.json", "estado", "logs", "tmp") or not rel:
+                        continue
+                    dst = os.path.join(APP_DIR, *rel.split("/"))
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    with zf.open(n) as src, open(dst + ".new", "wb") as out:
+                        shutil.copyfileobj(src, out)
+                    os.replace(dst + ".new", dst)
+            os.remove(z)
+            log_write("actualizacion", "Actualizado a %s (archivos del programa)" % u["version"])
+            reiniciar_app()
+            return
+        a = u.get("asset")
+        if not a:
+            raise RuntimeError("Esta versión no trae instalador para tu sistema")
+        dest = os.path.join(TMP_DIR, a["name"])
+        bajar(a["browser_download_url"], dest)
+        UPD["estado"] = "instalando"
+        if sys.platform == "win32":
+            exe = sys.executable
+            _lanzar_ayudante(
+                '@echo off\r\n'
+                ':espera\r\n'
+                'tasklist /fi "PID eq %d" | find "%d" >nul && (ping -n 2 127.0.0.1 >nul & goto espera)\r\n'
+                '"%s" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\r\n'
+                'start "" "%s"\r\n' % (pid, pid, dest, exe), ".cmd")
+        elif sys.platform == "darwin":
+            app_bundle = os.path.abspath(os.path.join(os.path.dirname(sys.executable), "..", ".."))
+            if not app_bundle.endswith(".app"):
+                raise RuntimeError("No encuentro SoulDJ.app")
+            mnt = os.path.join(TMP_DIR, "dmg_montado")
+            _lanzar_ayudante(
+                'while kill -0 %d 2>/dev/null; do sleep 1; done\n'
+                'APP="%s"; DMG="%s"; MNT="%s"\n'
+                'mkdir -p "$MNT" && hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$MNT" || { open "$DMG"; exit 1; }\n'
+                'rm -rf "$APP.nuevo" && ditto "$MNT/SoulDJ.app" "$APP.nuevo" && rm -rf "$APP.viejo" && mv "$APP" "$APP.viejo" '
+                '&& mv "$APP.nuevo" "$APP" && rm -rf "$APP.viejo" || { hdiutil detach "$MNT" -quiet; open "$DMG"; exit 1; }\n'
+                'hdiutil detach "$MNT" -quiet\n'
+                'xattr -dr com.apple.quarantine "$APP" 2>/dev/null\n'
+                'open "$APP"\n' % (pid, app_bundle, dest, mnt), ".sh")
+        else:
+            inst = os.path.dirname(os.path.abspath(sys.executable))
+            _lanzar_ayudante(
+                'while kill -0 %d 2>/dev/null; do sleep 1; done\n'
+                'T="%s"; rm -rf "$T" && mkdir -p "$T" && tar -xzf "%s" -C "$T" && cp -a "$T/SoulDJ/." "%s/" && rm -rf "$T"\n'
+                'nohup "%s" >/dev/null 2>&1 &\n' % (pid, os.path.join(TMP_DIR, "nueva"), dest, inst, sys.executable), ".sh")
+        log_write("actualizacion", "Instalando %s con %s" % (u["version"], a["name"]))
+        threading.Timer(1.0, lambda: shutdown("actualización a %s" % u["version"])).start()
+    except Exception as e:
+        UPD["estado"], UPD["error"] = "error", str(e)[:300]
+        log_write("actualizacion", traceback.format_exc())
+
+
+def vigilante_actualizaciones():
+    time.sleep(20)
+    while True:
+        comprobar_actualizacion()
+        if UPD["ultima"] and CFG.get("actualizar_auto") and UPD["estado"] not in ("bajando", "instalando", "error"):
+            while STATE["busy"] or BATCH["running"]:
+                time.sleep(30)
+            instalar_actualizacion()
+        time.sleep(6 * 3600)
+
+
 def reiniciar_app():
     if FROZEN:
         cmd = [sys.executable, "--reinicio"]
@@ -4240,6 +4408,7 @@ def main():
         print("No encuentro Sockseek en", CFG["sockseek"], "- edita app/config.json")
     restore_session()
     threading.Thread(target=arrancar_daemon, daemon=True).start()
+    threading.Thread(target=vigilante_actualizaciones, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     if CFG.get("acceso_movil"):
         remoto_activar(True)

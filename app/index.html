@@ -257,6 +257,11 @@
       <div><div style="font-size:24px; font-weight:700"><span style="color:var(--acc)">Soul</span>DJ</div>
       <div class="muted" id="info_version">Versión —</div></div>
     </div>
+    <div class="bar" style="gap:10px; margin:4px 0 8px">
+      <button class="small" onclick="buscarActualizacion(this)">🔄 Buscar actualizaciones</button>
+      <label style="display:flex; gap:6px; align-items:center; margin:0; font-size:13px"><input type="checkbox" id="upd_auto_info" onchange="updAuto(this.checked)"> Actualizar solo</label>
+      <span class="muted" id="upd_info_msg" style="font-size:12px"></span>
+    </div>
     <table style="width:100%; margin:10px 0 4px; border-collapse:collapse" class="info_tab">
       <tr><td class="muted" style="width:110px; padding:4px 0">Autoría</td><td id="info_autor">—</td></tr>
       <tr><td class="muted" style="padding:4px 0">Contacto</td><td><a id="info_mail" href="#">—</a></td></tr>
@@ -1834,6 +1839,34 @@ function render(){
   }
   $("tbl").innerHTML = l || `<tr><td colspan="5" class="muted">Escribe una búsqueda arriba.</td></tr>`;
 }
+// --- versiones nuevas publicadas en GitHub
+function pintarNueva(n){
+  const box = $("aviso_nueva");
+  let oculta = null; try { oculta = localStorage.getItem("souldj_nueva_oculta"); } catch(e) {}
+  if (!n || (oculta === n.version && !["bajando","instalando","error"].includes(n.estado))) { box.style.display = "none"; return; }
+  box.style.display = "flex";
+  $("an_notas").href = n.url || "https://github.com/Rojopelos/souldj/releases/latest";
+  $("an_auto").checked = $("upd_auto_info").checked = !!n.auto;
+  const b = $("an_btn");
+  if (n.estado === "bajando") { $("an_txt").textContent = `⬇ Descargando SoulDJ ${n.version}… ${n.progreso}%`; b.disabled = true; }
+  else if (n.estado === "instalando") { $("an_txt").textContent = `⚙ Instalando SoulDJ ${n.version}: se cerrará y se abrirá solo en unos segundos…`; b.disabled = true; }
+  else if (n.estado === "error") { $("an_txt").textContent = `⚠ No se pudo actualizar solo (${n.error}). Puedes descargarla a mano en Novedades.`; b.disabled = false; b.textContent = "↻ Reintentar"; }
+  else { $("an_txt").textContent = `🆕 Hay una versión nueva: SoulDJ ${n.version}.`; b.disabled = false; b.textContent = "⬇ Actualizar ahora"; }
+}
+async function actualizarYa(){
+  if (S.bajando && !confirm("Hay descargas en marcha: se pararán y seguirán al volver a abrir SoulDJ. ¿Actualizar ahora?")) return;
+  await api("/api/actualizar", {instalar:true}); refresh();
+}
+async function updAuto(on){ await api("/api/actualizar", {auto:on}).catch(()=>{}); $("an_auto").checked = $("upd_auto_info").checked = on; }
+function ocultarNueva(){ try { localStorage.setItem("souldj_nueva_oculta", (S.nueva||{}).version || ""); } catch(e) {} $("aviso_nueva").style.display = "none"; }
+async function buscarActualizacion(btn){
+  btn.disabled = true; $("upd_info_msg").textContent = "Buscando…";
+  let r = {}; try { r = await api("/api/actualizar", {comprobar:true}); } catch(e) { r = {error:1}; }
+  btn.disabled = false;
+  $("upd_info_msg").textContent = r.error ? "Hace falta reiniciar SoulDJ para usar esto." : r.nueva ? `Hay una versión nueva: ${r.nueva}` : "Tienes la última versión.";
+  try { localStorage.removeItem("souldj_nueva_oculta"); } catch(e) {}
+  refresh();
+}
 async function reiniciarApp(){
   $("au_btn").disabled = true; $("au_txt").textContent = "🔄 Reiniciando SoulDJ…";
   REINICIANDO = true;
@@ -1850,6 +1883,7 @@ async function refresh(){
   if (REINICIANDO) return;
   S = await api("/api/estado");
   $("aviso_update").style.display = S.actualizar ? "flex" : "none";
+  pintarNueva(S.actualizar ? null : S.nueva);
   const an = S.analisis||{}; const antxt = (an.cola||an.actual) ? ` · 🎚 analizando${an.cola?" ("+an.cola+" en cola)":""}` : "";
   { const fs = $("foot_speed"); const txt = (S.bajando || S.speed) ? `⬇ ${fmtSpeed(S.speed||0)}${S.bajando?` · ${S.bajando} ${S.bajando===1?"tema":"temas"}`:""}` : ""; if (fs.textContent !== txt) fs.textContent = txt; }
   $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola` : ((S.listas||[]).length ? "Listo · " + (S.listas.length===1 ? S.listas[0].replace(/\.csv$/i,"") : S.listas.length+" listas") : "Sin listas en descargas")) + antxt;
@@ -1866,6 +1900,13 @@ window.addEventListener("resize", medirAlturas); setTimeout(medirAlturas, 50);
 function poll(){ refresh().finally(()=>setTimeout(poll, S.busy?1500:4000)); }
 init();
 </script>
+<div id="aviso_nueva" style="display:none; position:fixed; left:50%; transform:translateX(-50%); bottom:48px; z-index:59; background:#0f2233; border:1px solid var(--acc); color:#dbefff; border-radius:12px; padding:10px 14px; box-shadow:0 8px 30px rgba(0,0,0,.5); align-items:center; gap:12px; font-size:14px; flex-wrap:wrap; max-width:94vw">
+  <span id="an_txt"></span>
+  <a id="an_notas" href="#" target="_blank" rel="noopener" style="font-size:13px">Novedades</a>
+  <button class="primary small" id="an_btn" onclick="actualizarYa()">⬇ Actualizar ahora</button>
+  <label style="display:flex; gap:6px; align-items:center; margin:0; font-size:13px" title="A partir de ahora las versiones nuevas se instalan solas cuando SoulDJ no esté buscando ni descargando"><input type="checkbox" id="an_auto" onchange="updAuto(this.checked)"> Actualizar solo</label>
+  <button class="small" title="Ocultar este aviso hasta la próxima versión" onclick="ocultarNueva()">✕</button>
+</div>
 <div id="aviso_update" style="display:none; position:fixed; left:50%; transform:translateX(-50%); bottom:48px; z-index:60; background:#2a2410; border:1px solid #f5b342; color:#f5e3a1; border-radius:12px; padding:10px 14px; box-shadow:0 8px 30px rgba(0,0,0,.5); align-items:center; gap:12px; font-size:14px">
   <span id="au_txt">🆕 Hay una versión nueva de SoulDJ. Reinicia para usarla (no se pierde nada).</span>
   <button class="primary small" id="au_btn" onclick="reiniciarApp()">🔄 Reiniciar ahora</button>

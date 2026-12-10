@@ -1,3 +1,7 @@
+### Novedades 1.6.0 · What's new
+
+- **Actualizaciones automáticas**: al arrancar (y cada 6 h) SoulDJ mira si hay versión nueva y la instala con un clic, o sola si marcas «Actualizar solo». En Windows, Mac y Linux se baja el instalador, SoulDJ se cierra, se actualiza y se vuelve a abrir. Esta 1.6.0 hay que instalarla a mano una última vez · **Automatic updates**: SoulDJ checks for new versions at start-up (and every 6 h) and installs them with one click, or by itself if you tick "Update automatically". Install this 1.6.0 manually one last time.
+
 ### Novedades 1.5.0 · What's new
 
 - **Explorador de listas** (pestaña nueva): varias listas juntas de la A a la Z, buscador, agrupar por año, descargar los temas que marques como lista nueva y eliminar listas (a una Papelera) · **List explorer** tab: lists merged A–Z, search, group by year, download ticked tracks as a new list, delete lists (to a Trash folder).

@@ -12,7 +12,7 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,
@@ -4312,7 +4312,12 @@ def resumen_movil():
             "errores": [{"id": t["id"], "t": "%s - %s" % (t.get("artist"), t.get("title")) if t.get("artist") else t.get("title"),
                          "e": (t.get("error") or "")[:160]} for t in err[:30]], "n_errores": len(err),
             "interrumpidos": sum(1 for t in ts if t.get("interrumpido")),
-            "bajando": bajando, "listas": listas}
+            "bajando": bajando, "listas": listas,
+            # búsquedas manuales (las 15 últimas)
+            "libre": [{"id": t["id"], "t": t.get("title", ""), "s": t["status"], "f": t.get("final", ""),
+                       "p": (t.get("prog") or {}).get("pct") if isinstance(t.get("prog"), dict) else None,
+                       "e": (t.get("error") or "")[:140] if t["status"] not in ("en cola", "buscando", "descargando") else ""}
+                      for t in STATE["libre"][:15]]}
 
 
 def watchdog():

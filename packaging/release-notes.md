@@ -1,3 +1,7 @@
+### Novedades 1.6.1 · What's new
+
+- **Búsqueda manual desde el móvil**: escribe «Artista - Título» en la página del móvil y SoulDJ lo busca en el ordenador y descarga sola la mejor versión; ves su estado, ↻ para repetir y ✕ para quitar · **Manual search from your phone**: type "Artist - Title" on the phone page and SoulDJ searches it on the computer and downloads the best version; see its status, ↻ to retry and ✕ to remove.
+
 ### Novedades 1.6.0 · What's new
 
 - **Actualizaciones automáticas**: al arrancar (y cada 6 h) SoulDJ mira si hay versión nueva y la instala con un clic, o sola si marcas «Actualizar solo». En Windows, Mac y Linux se baja el instalador, SoulDJ se cierra, se actualiza y se vuelve a abrir. Esta 1.6.0 hay que instalarla a mano una última vez · **Automatic updates**: SoulDJ checks for new versions at start-up (and every 6 h) and installs them with one click, or by itself if you tick "Update automatically". Install this 1.6.0 manually one last time.

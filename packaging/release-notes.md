@@ -1,3 +1,7 @@
+### Novedades 1.6.3 · What's new
+
+- **Búsqueda manual**: la lista se actualiza sola mientras escribes (antes había que cambiar de pestaña); **📁** abre la carpeta del archivo descargado y **➕** muestra la carpeta del usuario de Soulseek de donde vino, para bajar más temas de ahí · **Manual search**: the list now refreshes while you type; **📁** opens the downloaded file's folder and **➕** shows the Soulseek user's folder it came from, to download more from it.
+
 ### Novedades 1.6.2 · What's new
 
 - **Listas de YouTube por enlace**: en Origen → Playlist pega el enlace de una lista de youtube.com o music.youtube.com y SoulDJ saca artista, título y año del nombre de cada vídeo (también listas largas de cientos de vídeos), sin marcador ni Chrome · **YouTube playlists by link**: paste a youtube.com or music.youtube.com playlist link and SoulDJ takes artist, title and year from each video name (long lists too), no bookmark or Chrome needed.

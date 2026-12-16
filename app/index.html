@@ -61,6 +61,8 @@
   .exp-li .n { color:var(--muted); font-size:12px; flex:none; }
   .exp-li .dot { width:10px; height:10px; border-radius:50%; flex:none; background:transparent; border:1px solid var(--line); }
   .exp-li .x { flex:none; border:0; background:none; color:var(--muted); font-size:15px; width:26px; height:26px; border-radius:6px; cursor:pointer; padding:0; }
+  .carp-row { display:flex; align-items:center; gap:10px; padding:6px 4px; border-bottom:1px dashed #222a33; font-size:13.5px; cursor:pointer; margin:0; }
+  .carp-row:hover { background:#16202b; } .carp-row .fn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); }
   .libre-go { cursor:pointer; } .libre-go:hover .pill { border-color:var(--acc); color:var(--acc); }
   .libre-x { color:var(--muted); } .libre-x:hover { background:var(--err); border-color:var(--err); color:#fff; }
   .exp-li .x:hover { background:var(--err); color:#fff; }
@@ -327,6 +329,14 @@
     <div class="bar" style="justify-content:flex-end"><button class="small" id="mv_new" onclick="movilActivar(true, true)" style="display:none">🔑 Cambiar código</button><button class="small primary" onclick="cerrarModal('movil_modal')">Cerrar</button></div>
   </div>
 </div>
+<div id="carp_modal" style="display:none; position:fixed; inset:0; z-index:56; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onmousedown="this._fondo=event.target===this" onclick="if(event.target===this&&this._fondo)cerrarModal('carp_modal')">
+  <div class="card" style="width:860px; max-width:94vw; max-height:86vh; display:flex; flex-direction:column">
+    <h2 style="font-size:18px; margin:0 0 2px">➕ Carpeta del usuario en Soulseek</h2>
+    <div class="muted" id="carp_tit" style="margin-bottom:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap"></div>
+    <div id="carp_list" style="flex:1; overflow:auto; min-height:120px"></div>
+    <div class="bar" style="justify-content:flex-end; margin:10px 0 0"><button class="small" onclick="cerrarModal('carp_modal')">Cerrar</button><button class="primary" id="carp_btn" onclick="carpBajar()" disabled>⬇ Descargar marcados</button></div>
+  </div>
+</div>
 <div id="exp_nombre" style="display:none; position:fixed; inset:0; z-index:56; background:rgba(5,8,12,.85); align-items:center; justify-content:center" onmousedown="this._fondo=event.target===this" onclick="if(event.target===this&&this._fondo)cerrarModal('exp_nombre')">
   <div class="card" style="width:480px; max-width:92vw">
     <h2 style="font-size:18px">⬇ Descargar selección</h2>
@@ -507,7 +517,7 @@
     </div>
     <p class="muted">Pulsa Intro tras cada tema para ir añadiendo. Se buscan de una en una, aparte de las listas, y cada búsqueda descarga sola su mejor versión (si no te convence, elige otra en Versiones). Se guarda en la carpeta de descargas con el nombre original del archivo.</p>
   </div>
-  <table><thead><tr><th>Búsqueda</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:150px">Versiones</th><th style="width:40px"></th></tr></thead><tbody id="tbl"></tbody></table>
+  <table><thead><tr><th>Búsqueda</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:150px">Versiones</th><th style="width:120px"></th></tr></thead><tbody id="tbl"></tbody></table>
   </div>
 
   <!-- TEXTO / CSV -->
@@ -1417,6 +1427,40 @@ async function buscarLibreOtraVez(id){
   const t = (S.libre||[]).find(x => x.id === id); if (t) { t.status = "en cola"; render(); }
   await api("/api/reintentar", {id, auto:false}); refresh();
 }
+async function revelar(id){
+  let r; try { r = await api("/api/revelar", {id}); } catch(e) { r = {error:"Esta función necesita reiniciar SoulDJ."}; }
+  if (r.error) alert(r.error);
+}
+// ➕ carpeta del usuario de Soulseek
+const CARP = {clave:null, files:[], sel:new Set(), t:null};
+async function explorarCarpeta(id){
+  let r; try { r = await api("/api/explorar_carpeta", {id}); } catch(e) { r = {error:"Esta función necesita reiniciar SoulDJ."}; }
+  if (r.error) { alert(r.error); return; }
+  Object.assign(CARP, {clave:r.clave, files:[], sel:new Set()});
+  $("carp_tit").textContent = `${r.user} · ${r.carpeta.split("/").slice(-2).join(" / ")}`;
+  $("carp_list").innerHTML = `<p class="muted">⏳ Leyendo la carpeta en Soulseek… (puede tardar un poco)</p>`;
+  $("carp_btn").disabled = true; $("carp_modal").style.display = "flex";
+  clearInterval(CARP.t); CARP.t = setInterval(carpPoll, 1500);
+}
+async function carpPoll(){
+  if ($("carp_modal").style.display === "none") { clearInterval(CARP.t); return; }
+  const c = await api("/api/explorar_carpeta", {clave:CARP.clave}).catch(()=>null);
+  if (!c || c.estado === "buscando") return;
+  clearInterval(CARP.t);
+  if (c.estado === "error") { $("carp_list").innerHTML = `<p class="err">${esc(c.error || "No se pudo leer la carpeta")}</p>`; return; }
+  CARP.files = c.files;
+  const yaTengo = new Set((S.libre||[]).concat(S.tracks||[]).flatMap(t => (t.results||[]).filter(r=>r.downloaded).map(r => (r.base||"").toLowerCase())));
+  $("carp_list").innerHTML = `<label class="carp-row" style="font-weight:600"><input type="checkbox" onchange="carpTodos(this.checked)"> Todos (${c.files.length})</label>` +
+    c.files.map((f,i) => `<label class="carp-row"><input type="checkbox" data-i="${i}" onchange="carpMarca(${i}, this.checked)" ${yaTengo.has(f.base.toLowerCase())?"disabled":""}>
+      <span class="fn">${esc(f.base)}</span><span class="muted">${f.bitrate?f.bitrate+" kbps":""} ${f.ext}${f.size?" · "+(f.size/1048576).toFixed(1)+" MB":""}</span>${yaTengo.has(f.base.toLowerCase())?' <span class="ok">✓ ya lo tienes</span>':""}</label>`).join("");
+}
+function carpMarca(i, on){ on ? CARP.sel.add(i) : CARP.sel.delete(i); $("carp_btn").disabled = !CARP.sel.size; $("carp_btn").textContent = `⬇ Descargar marcados${CARP.sel.size?" ("+CARP.sel.size+")":""}`; }
+function carpTodos(on){ document.querySelectorAll("#carp_list input[data-i]:not([disabled])").forEach(cb => { cb.checked = on; carpMarca(+cb.dataset.i, on); }); }
+async function carpBajar(){
+  const r = await api("/api/bajar_de_carpeta", {clave:CARP.clave, indices:[...CARP.sel]});
+  if (r.error) { alert(r.error); return; }
+  cerrarModal("carp_modal"); $("status").textContent = `${r.n} ${r.n===1?"tema añadido":"temas añadidos"} a la búsqueda manual para descargar`; refresh();
+}
 async function quitarLibre(id){
   S.libre = (S.libre||[]).filter(t => t.id !== id); open.delete(id); render();
   try { await api("/api/quitar_libre",{id}); } catch(e) { $("status").textContent = "Para quitar búsquedas, cierra SoulDJ del todo y vuelve a abrirlo."; }
@@ -1854,7 +1898,7 @@ function render(){
   let l = "";
   for (const t of S.libre||[]){
     const parada = !["buscando","descargando","en cola","esperando cola","descargado"].includes(t.status);
-    l += `<tr class="track"><td>${esc(t.title)}</td><td>${parada?`<span class="libre-go" title="Pulsa para buscarla ahora" onclick="buscarLibreOtraVez(${t.id})">${statusHTML(t)}</span> <button class="small" title="Buscar ahora" onclick="buscarLibreOtraVez(${t.id})">${t.status==="pendiente"?"▶ Buscar":"↻ Repetir"}</button>`:statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${playPrincipal(t)}${versBtn(t)}</td><td style="text-align:right"><button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></td></tr>`;
+    l += `<tr class="track"><td>${esc(t.title)}</td><td>${parada?`<span class="libre-go" title="Pulsa para buscarla ahora" onclick="buscarLibreOtraVez(${t.id})">${statusHTML(t)}</span> <button class="small" title="Buscar ahora" onclick="buscarLibreOtraVez(${t.id})">${t.status==="pendiente"?"▶ Buscar":"↻ Repetir"}</button>`:statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${playPrincipal(t)}${versBtn(t)}</td><td style="text-align:right; white-space:nowrap">${t.final?`<button class="small" title="Abrir la carpeta donde está el archivo" onclick="revelar(${t.id})">📁</button> `:""}${(t.results||[]).some(r=>r.user)?`<button class="small" title="Ver la carpeta del usuario de Soulseek de donde viene el tema, para bajar más cosas de ahí" onclick="explorarCarpeta(${t.id})">➕</button> `:""}<button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></td></tr>`;
     if (open.has(t.id) && t.results.length) l += versionsHTML(t, 5);
   }
   $("tbl").innerHTML = l || `<tr><td colspan="5" class="muted">Escribe una búsqueda arriba.</td></tr>`;
@@ -1908,7 +1952,8 @@ async function refresh(){
   { const fs = $("foot_speed"); const txt = (S.bajando || S.speed) ? `⬇ ${fmtSpeed(S.speed||0)}${S.bajando?` · ${S.bajando} ${S.bajando===1?"tema":"temas"}`:""}` : ""; if (fs.textContent !== txt) fs.textContent = txt; }
   $("status").textContent = (S.busy ? `${S.current||"Trabajando..."} · ${S.pendientes} en cola` : ((S.listas||[]).length ? "Listo · " + (S.listas.length===1 ? S.listas[0].replace(/\.csv$/i,"") : S.listas.length+" listas") : "Sin listas en descargas")) + antxt;
   const a = document.activeElement;
-  if (!a || a.type==="checkbox" || !["INPUT","TEXTAREA","SELECT"].includes(a.tagName)) render();
+  // solo se espera si estás en un desplegable o escribiendo dentro de una tabla que se redibuja
+  if (!a || a.type==="checkbox" || !(a.tagName==="SELECT" || (a.closest && a.closest("#tb, #tbl")))) render();
 }
 document.querySelectorAll(".langsel button").forEach(b => b.classList.toggle("on", b.dataset.lang === I18N.lang));
 function medirAlturas(){

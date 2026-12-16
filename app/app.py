@@ -12,7 +12,7 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,
@@ -3912,6 +3912,31 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/api/salir":
             json_response(self, {"ok": True})
             threading.Timer(0.5, lambda: shutdown("botón Salir")).start()
+        elif p == "/api/revelar":
+            t = find_track(int(b.get("id", -1)))
+            r = next((x for x in (t or {}).get("results", []) if x.get("downloaded") and (b.get("idx") is None or x["idx"] == b.get("idx"))), None)
+            path = version_path(t, r) if r else None
+            if not path and t and t.get("final"):
+                cand = os.path.join(out_dir(t), t["final"])
+                path = cand if os.path.isfile(cand) else None
+            if not path:
+                return json_response(self, {"error": "El archivo ya no está en su carpeta (¿se movió o se borró?)."})
+            revelar_archivo(path)
+            json_response(self, {"ok": True})
+        elif p == "/api/explorar_carpeta":
+            if b.get("clave"):
+                c = CARPETAS.get(b["clave"])
+                return json_response(self, c and {k: (v if k != "files" else [{"base": x["base"], "bitrate": x.get("bitrate"), "size": x.get("size"), "ext": x["ext"]} for x in v]) for k, v in c.items()} or {"error": "no existe"})
+            t = find_track(int(b.get("id", -1)))
+            r = next((x for x in (t or {}).get("results", []) if x.get("downloaded")), None) or ((t or {}).get("results") or [None])[0]
+            if not r or not r.get("user"):
+                return json_response(self, {"error": "No sé de qué usuario vino ese tema."})
+            carpeta = os.path.dirname(r["filename"].replace("\\", "/"))
+            clave = uuid.uuid4().hex[:10]
+            threading.Thread(target=explorar_carpeta, args=(clave, r["user"], carpeta), daemon=True).start()
+            json_response(self, {"clave": clave, "user": r["user"], "carpeta": carpeta})
+        elif p == "/api/bajar_de_carpeta":
+            json_response(self, bajar_de_carpeta(b.get("clave"), b.get("indices") or []))
         elif p == "/api/abrir":
             path = {"descargas": CFG["carpeta_descargas"], "logs": LOG_DIR, "peticiones": REQ_DIR}.get(b.get("que"), LISTS_DIR)
             os.makedirs(path, exist_ok=True)
@@ -4070,6 +4095,69 @@ def player_files(paths):
     EXT_FILES.extend(paths)
     return [{"id": "x%d" % i, "nombre": os.path.splitext(os.path.basename(p))[0], "ext": os.path.splitext(p)[1][1:].upper(),
              "carpeta": os.path.basename(os.path.dirname(p))} for i, p in enumerate(paths)]
+
+
+def revelar_archivo(path):
+    """Abre la carpeta del archivo con el archivo seleccionado."""
+    if os.name == "nt":
+        subprocess.Popen('explorer /select,"%s"' % os.path.normpath(path))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", path])
+    else:
+        subprocess.Popen(["xdg-open", os.path.dirname(path)])
+
+
+# ---- «+» en búsqueda manual: ver la carpeta del usuario de Soulseek de la que bajó el tema
+CARPETAS = {}
+
+
+def explorar_carpeta(clave, user, carpeta):
+    CARPETAS[clave] = {"estado": "buscando", "user": user, "carpeta": carpeta, "files": [], "error": ""}
+    try:
+        while en_pausa():
+            time.sleep(2)
+        link = "slsk://%s/%s/" % (user, carpeta.replace("\\", "/").strip("/"))
+        args = [link, "--print", "json-all", "--search-timeout", "20000"]
+        with MANUAL_LOCK:
+            rc, out = run_sockseek(args, "carpeta %s" % user, timeout=150, rol="manual")
+        files = []
+        for r in parse_results(out):
+            ext = os.path.splitext(r["filename"])[1].lower()
+            if ext not in AUDIO_EXT:
+                continue
+            r["base"] = os.path.basename(r["filename"].replace("\\", "/"))
+            r["ext"] = ext
+            files.append(r)
+        files.sort(key=lambda r: r["filename"].lower())
+        CARPETAS[clave].update(estado="ok" if files else "error", files=files,
+                               error="" if files else ("La carpeta no se pudo leer (¿el usuario está desconectado?)" if rc else "No hay audio en esa carpeta"))
+    except Exception as e:
+        CARPETAS[clave].update(estado="error", error=str(e)[:200])
+        log_write("carpeta", traceback.format_exc())
+
+
+def bajar_de_carpeta(clave, indices):
+    c = CARPETAS.get(clave)
+    if not c or c["estado"] != "ok":
+        return {"error": "Esa carpeta ya no está cargada; vuelve a abrirla."}
+    n = 0
+    for i in indices:
+        if not (0 <= int(i) < len(c["files"])):
+            continue
+        f = dict(c["files"][int(i)])
+        FREE_ID[0] += 1
+        stem = os.path.splitext(f["base"])[0]
+        f.update({"idx": 0, "cat": "original", "label": CAT_LABEL.get("original", "Original"), "version": version_text(f["base"]),
+                  "vkey": "original|", "order": 0, "art": 0, "requested": False, "state": "en cola"})
+        t = {"id": FREE_ID[0], "free": True, "artist": "", "title": nombre_bonito(stem), "year": "", "genre": "",
+             "s_artist": "", "s_title": "", "status": "en cola", "results": [f], "final": "", "final_cat": "", "error": ""}
+        STATE["libre"].insert(0, t)
+        PENDING.append((t, f, False))
+        n += 1
+    STATE["stop"] = False
+    save_state()
+    update_busy()
+    return {"ok": True, "n": n}
 
 
 def open_folder_front(path):

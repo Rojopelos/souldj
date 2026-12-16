@@ -12,7 +12,7 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,

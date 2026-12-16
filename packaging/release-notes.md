@@ -1,3 +1,7 @@
+### Novedades 1.6.4 · What's new
+
+- Búsqueda manual: ▶, 📁, ➕ y ✕ juntos en una fila y el botón de versiones debajo · Manual search: ▶, 📁, ➕ and ✕ together on one row with the versions button below.
+
 ### Novedades 1.6.3 · What's new
 
 - **Búsqueda manual**: la lista se actualiza sola mientras escribes (antes había que cambiar de pestaña); **📁** abre la carpeta del archivo descargado y **➕** muestra la carpeta del usuario de Soulseek de donde vino, para bajar más temas de ahí · **Manual search**: the list now refreshes while you type; **📁** opens the downloaded file's folder and **➕** shows the Soulseek user's folder it came from, to download more from it.

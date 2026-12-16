@@ -63,6 +63,9 @@
   .exp-li .x { flex:none; border:0; background:none; color:var(--muted); font-size:15px; width:26px; height:26px; border-radius:6px; cursor:pointer; padding:0; }
   .carp-row { display:flex; align-items:center; gap:10px; padding:6px 4px; border-bottom:1px dashed #222a33; font-size:13.5px; cursor:pointer; margin:0; }
   .carp-row:hover { background:#16202b; } .carp-row .fn { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); }
+  .libre-acc { text-align:right; }
+  .libre-acc .la-btns { display:flex; justify-content:flex-end; gap:6px; margin-bottom:6px; }
+  .libre-acc .la-btns .playbtn { margin-right:0 !important; }
   .libre-go { cursor:pointer; } .libre-go:hover .pill { border-color:var(--acc); color:var(--acc); }
   .libre-x { color:var(--muted); } .libre-x:hover { background:var(--err); border-color:var(--err); color:#fff; }
   .exp-li .x:hover { background:var(--err); color:#fff; }
@@ -517,7 +520,7 @@
     </div>
     <p class="muted">Pulsa Intro tras cada tema para ir añadiendo. Se buscan de una en una, aparte de las listas, y cada búsqueda descarga sola su mejor versión (si no te convence, elige otra en Versiones). Se guarda en la carpeta de descargas con el nombre original del archivo.</p>
   </div>
-  <table><thead><tr><th>Búsqueda</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:150px">Versiones</th><th style="width:120px"></th></tr></thead><tbody id="tbl"></tbody></table>
+  <table><thead><tr><th>Búsqueda</th><th style="width:130px">Estado</th><th>Archivo guardado</th><th style="width:190px"></th></tr></thead><tbody id="tbl"></tbody></table>
   </div>
 
   <!-- TEXTO / CSV -->
@@ -1898,10 +1901,10 @@ function render(){
   let l = "";
   for (const t of S.libre||[]){
     const parada = !["buscando","descargando","en cola","esperando cola","descargado"].includes(t.status);
-    l += `<tr class="track"><td>${esc(t.title)}</td><td>${parada?`<span class="libre-go" title="Pulsa para buscarla ahora" onclick="buscarLibreOtraVez(${t.id})">${statusHTML(t)}</span> <button class="small" title="Buscar ahora" onclick="buscarLibreOtraVez(${t.id})">${t.status==="pendiente"?"▶ Buscar":"↻ Repetir"}</button>`:statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td>${playPrincipal(t)}${versBtn(t)}</td><td style="text-align:right; white-space:nowrap">${t.final?`<button class="small" title="Abrir la carpeta donde está el archivo" onclick="revelar(${t.id})">📁</button> `:""}${(t.results||[]).some(r=>r.user)?`<button class="small" title="Ver la carpeta del usuario de Soulseek de donde viene el tema, para bajar más cosas de ahí" onclick="explorarCarpeta(${t.id})">➕</button> `:""}<button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></td></tr>`;
-    if (open.has(t.id) && t.results.length) l += versionsHTML(t, 5);
+    l += `<tr class="track"><td>${esc(t.title)}</td><td>${parada?`<span class="libre-go" title="Pulsa para buscarla ahora" onclick="buscarLibreOtraVez(${t.id})">${statusHTML(t)}</span> <button class="small" title="Buscar ahora" onclick="buscarLibreOtraVez(${t.id})">${t.status==="pendiente"?"▶ Buscar":"↻ Repetir"}</button>`:statusHTML(t)}</td><td>${t.final?esc(t.final):'<span class="muted">—</span>'}</td><td class="libre-acc"><div class="la-btns">${playPrincipal(t)}${t.final?`<button class="small" title="Abrir la carpeta donde está el archivo" onclick="revelar(${t.id})">📁</button> `:""}${(t.results||[]).some(r=>r.user)?`<button class="small" title="Ver la carpeta del usuario de Soulseek de donde viene el tema, para bajar más cosas de ahí" onclick="explorarCarpeta(${t.id})">➕</button> `:""}<button class="small libre-x" title="Quitar esta búsqueda de la lista (no borra el archivo descargado)" onclick="quitarLibre(${t.id})">✕</button></div>${versBtn(t)}</td></tr>`;
+    if (open.has(t.id) && t.results.length) l += versionsHTML(t, 4);
   }
-  $("tbl").innerHTML = l || `<tr><td colspan="5" class="muted">Escribe una búsqueda arriba.</td></tr>`;
+  $("tbl").innerHTML = l || `<tr><td colspan="4" class="muted">Escribe una búsqueda arriba.</td></tr>`;
 }
 // --- versiones nuevas publicadas en GitHub
 function pintarNueva(n){

@@ -1,3 +1,7 @@
+### Novedades 1.6.2 · What's new
+
+- **Listas de YouTube por enlace**: en Origen → Playlist pega el enlace de una lista de youtube.com o music.youtube.com y SoulDJ saca artista, título y año del nombre de cada vídeo (también listas largas de cientos de vídeos), sin marcador ni Chrome · **YouTube playlists by link**: paste a youtube.com or music.youtube.com playlist link and SoulDJ takes artist, title and year from each video name (long lists too), no bookmark or Chrome needed.
+
 ### Novedades 1.6.1 · What's new
 
 - **Búsqueda manual desde el móvil**: escribe «Artista - Título» en la página del móvil y SoulDJ lo busca en el ordenador y descarga sola la mejor versión; ves su estado, ↻ para repetir y ✕ para quitar · **Manual search from your phone**: type "Artist - Title" on the phone page and SoulDJ searches it on the computer and downloads the best version; see its status, ↻ to retry and ✕ to remove.

@@ -12,7 +12,7 @@ import csv, glob, json, os, queue, re, shutil, subprocess, sys, threading, time,
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, unquote
 
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 APP_INFO = {
     "nombre": "SoulDJ",
     "version": APP_VERSION,
@@ -2347,6 +2347,150 @@ def spotify_import(url, nombre=""):
     return write_list_csv(nombre or title, rows), len(rows)
 
 
+# ----------------------------------------------------------------- importar playlist de YouTube (sin clave)
+# Se lee la página pública de la lista (ytInitialData) y el resto en bloques de 100 con la API interna de la web.
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\u2190-\u21FF\u2700-\u27BF\uFE0F\u200D\u20E3]+")
+_YT_BASURA = re.compile(r"\s*[\(\[][^\)\]]*\b(official|oficial|video|v[ií]deo|videoclip|audio|lyrics?|letra|visuali[sz]er|hd|hq|4k|"
+                        r"full version|clip|en directo|live session)\b[^\)\]]*[\)\]]", re.I)
+_ANIO = r"(?:19[5-9]\d|20[0-3]\d)"
+
+
+def yt_tema(raw, canal=""):
+    """'Southside Spinners 💛 Luvstruck (Breakbeat Remix) 2001 @canal' -> ('Southside Spinners', 'Luvstruck (Breakbeat Remix)', '2001')"""
+    s = re.sub(r"@[\w.\-]+", " ", raw)
+    s = _YT_BASURA.sub(" ", s)
+    s = re.sub(r"\s*[-|]?\s*\b(official (music )?video|video ?oficial|videoclip oficial|audio oficial|lyric video)\b\s*$", "", s, flags=re.I)
+    anio = ""
+    m = re.search(r"[\(\[]\s*(" + _ANIO + r")\s*[\)\]]", s)
+    if m:
+        anio, s = m.group(1), s[:m.start()] + " " + s[m.end():]
+    else:
+        m = re.search(r"\s(" + _ANIO + r")\s*\)", s)                       # (Breakbeat Remix 2000)
+        if m:
+            anio, s = m.group(1), s[:m.start()] + ")" + s[m.end():]
+        else:
+            m = re.search(r"\)\s*(" + _ANIO + r")\b", s) or re.search(r"\s(" + _ANIO + r")\s*$", s)   # (Remix) 2001 · … 2001
+            if m:
+                anio, s = m.group(1), s[:m.start(1)] + s[m.end(1):]
+    artista, titulo = "", s
+    m = re.match(r"^(.+?)\s+[-–—]\s+(.+)$", s)
+    if m:
+        artista, titulo = m.group(1), _EMOJI.split(m.group(2))[0]
+    else:
+        partes = [p.strip() for p in _EMOJI.split(s) if p.strip()]
+        if len(partes) >= 2:
+            artista, titulo = partes[0], partes[1]
+        elif canal.endswith(" - Topic"):
+            artista, titulo = canal[:-8], s
+        elif re.search(r"VEVO$", canal):
+            artista, titulo = re.sub(r"\s*VEVO$", "", canal), s
+    limpia = lambda x: re.sub(r"\s+", " ", _EMOJI.sub(" ", x)).strip(" -–—|·:")
+    artista, titulo = limpia(artista), limpia(titulo)
+    titulo = re.sub(r"\(\s*\)", "", titulo).strip()
+    return artista, clean_import_title(titulo), anio
+
+
+def _yt_buscar(o, clave, acc):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == clave:
+                acc.append(v)
+            else:
+                _yt_buscar(v, clave, acc)
+    elif isinstance(o, list):
+        for v in o:
+            _yt_buscar(v, clave, acc)
+    return acc
+
+
+def _yt_token(o):
+    for c in _yt_buscar(o, "continuationCommand", []):
+        if isinstance(c, dict) and isinstance(c.get("token"), str):
+            return c["token"]
+        t = _yt_token(c)
+        if t:
+            return t
+    return None
+
+
+def _yt_items(d):
+    out = []
+    for x in _yt_buscar(d, "lockupViewModel", []):
+        try:
+            m = x["metadata"]["lockupMetadataViewModel"]
+            filas = (m.get("metadata", {}).get("contentMetadataViewModel", {}) or {}).get("metadataRows") or [{}]
+            canal = ((filas[0].get("metadataParts") or [{}])[0].get("text") or {}).get("content", "")
+            out.append((m["title"]["content"], canal))
+        except Exception:
+            continue
+    for x in _yt_buscar(d, "playlistVideoRenderer", []) + _yt_buscar(d, "playlistPanelVideoRenderer", []):   # formato antiguo y mixes
+        try:
+            t = x["title"].get("simpleText") or "".join(r["text"] for r in x["title"]["runs"])
+            c = "".join(r["text"] for r in (x.get("shortBylineText") or x.get("longBylineText") or {}).get("runs", []))
+            out.append((t, c))
+        except Exception:
+            continue
+    return out
+
+
+def youtube_import(url, nombre=""):
+    m = re.search(r"[?&]list=([A-Za-z0-9_\-]+)", url or "")
+    if not m:
+        raise ValueError("No veo la lista en ese enlace. Pega el enlace de una lista de YouTube (que lleve «list=…»).")
+    lid = m.group(1)
+    UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+          "Accept-Language": "es-ES,es;q=0.9,en;q=0.8", "Cookie": "SOCS=CAI; CONSENT=YES+1"}
+    mix = lid.startswith("RD")   # los mixes automáticos no tienen página de lista: se leen desde el vídeo
+    v = re.search(r"[?&]v=([A-Za-z0-9_\-]{6,})", url)
+    pagina = ("https://www.youtube.com/watch?v=%s&list=%s&hl=es" % (v.group(1), lid)) if mix and v else \
+             "https://www.youtube.com/playlist?list=%s&hl=es" % lid
+    with urllib.request.urlopen(urllib.request.Request(pagina, headers=UA), timeout=30) as r:
+        html = r.read().decode("utf-8", "replace")
+    m = re.search(r"var ytInitialData\s*=\s*(\{.*?\});\s*</script>", html, re.S) or re.search(r"ytInitialData\"\]\s*=\s*(\{.*?\});", html, re.S)
+    if not m:
+        raise ValueError("YouTube no ha devuelto la lista (¿es privada?). Prueba a abrirla en el navegador.")
+    d = json.loads(m.group(1))
+    titulo = ""
+    for k in ("playlistMetadataRenderer",):
+        for x in _yt_buscar(d, k, []):
+            titulo = x.get("title") or titulo
+    if not titulo:
+        mt = re.search(r"<title>(.*?)(?: - YouTube)?</title>", html, re.S)
+        titulo = mt.group(1).strip() if mt else "YouTube"
+    cver = (re.search(r'"INNERTUBE_CLIENT_VERSION":"([^"]+)"', html) or [None, "2.20250101.00.00"])[1]
+    vistos = _yt_items(d)
+    tok, paginas = (None if mix else _yt_token(d)), 0
+    while tok and paginas < 60:   # hasta ~6000 vídeos
+        paginas += 1
+        body = json.dumps({"context": {"client": {"clientName": "WEB", "clientVersion": cver, "hl": "es", "gl": "ES"}}, "continuation": tok}).encode()
+        d = http_json("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", data=body,
+                      headers=dict(UA, **{"Content-Type": "application/json", "Origin": "https://www.youtube.com",
+                                         "X-YouTube-Client-Name": "1", "X-YouTube-Client-Version": cver}))
+        nuevos = _yt_items(d)
+        if not nuevos:
+            break
+        vistos += nuevos
+        tok = _yt_token(d)
+    rows, repes = [], set()
+    for raw, canal in vistos:
+        if raw.strip().lower() in ("[vídeo eliminado]", "[deleted video]", "[vídeo privado]", "[private video]"):
+            continue
+        art, tit, anio = yt_tema(html_unescape(raw), canal)
+        k = (norm(art), norm(tit))
+        if not tit or k in repes:
+            continue
+        repes.add(k)
+        rows.append({"artist": art, "title": tit, "year": anio})
+    if not rows:
+        raise ValueError("La lista está vacía o es privada.")
+    return write_list_csv(nombre or html_unescape(titulo), rows), len(rows)
+
+
+def html_unescape(s):
+    import html as _h
+    return _h.unescape(s or "")
+
+
 def text_import(texto, nombre):
     """Acepta CSV (Exportify, TuneMyMusic, Soundiiz...) o líneas 'Artista - Título' / 'Título<TAB>Artista'."""
     texto = texto.replace("\r\n", "\n").strip()
@@ -3386,6 +3530,13 @@ class Handler(BaseHTTPRequestHandler):
                         ANALYSIS_Q.put((t["id"], r["idx"]))
                         n += 1
             json_response(self, {"ok": True, "n": n, "libs": analysis_libs(), "error": ANALYSIS["error"]})
+        elif p == "/api/importar_youtube":
+            try:
+                fname, n = youtube_import(b.get("url", ""), b.get("nombre", ""))
+                json_response(self, {"ok": True, "archivo": fname, "n": n})
+            except Exception as e:
+                log_write("youtube", traceback.format_exc())
+                json_response(self, {"error": str(e)})
         elif p == "/api/importar_spotify":
             try:
                 fname, n = spotify_import(b.get("url", ""), b.get("nombre", ""))

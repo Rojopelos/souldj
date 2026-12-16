@@ -394,7 +394,7 @@
 <section id="origen">
   <div class="tiles">
     <div class="tile" data-sub="o_ia"><div class="ic">🤖</div><b>IA · Lista de éxitos</b><span>Estilo, años y ejemplos; Claude investiga y crea la lista</span></div>
-    <div class="tile" data-sub="o_pl"><div class="ic">🎧</div><b>Playlist</b><span>Spotify, Amazon, Deezer, YouTube Music, Apple, SoundCloud, Tidal, Beatport, Billboard, 1001Tracklists</span></div>
+    <div class="tile" data-sub="o_pl"><div class="ic">🎧</div><b>Playlist</b><span>YouTube (enlace), Spotify, Amazon, Deezer, YouTube Music, Apple, SoundCloud, Tidal, Beatport, Billboard, 1001Tracklists</span></div>
     <div class="tile" data-sub="o_man"><div class="ic">🔎</div><b>Búsqueda manual</b><span>Busca un tema concreto en Soulseek</span></div>
     <div class="tile" data-sub="o_txt"><div class="ic">📋</div><b>Pegar lista / CSV</b><span>Texto "Artista - Título", CSV o PDF de playlists</span></div>
   </div>
@@ -451,6 +451,16 @@
   <div class="card">
     <div class="seg"><button class="on" data-pl="sp">Marcador (todos los servicios)</button><button data-pl="am">Amazon Music: alternativas</button></div>
     <div id="pl_sp">
+      <div class="card" style="margin:0 0 14px; border-color:#5a1d1d">
+        <b>📺 YouTube: pega el enlace de la lista</b>
+        <p class="muted" style="margin:4px 0 8px">Sin marcador ni Chrome: vale cualquier lista pública de youtube.com o music.youtube.com (el enlace lleva «list=…»). Saca artista, título y año del nombre de cada vídeo.</p>
+        <div class="bar" style="margin:0">
+          <input type="text" class="grow" id="yt_url" placeholder="https://www.youtube.com/playlist?list=…" onkeydown="if(event.key==='Enter')importarYoutube()">
+          <input type="text" id="yt_nombre" placeholder="Nombre (opcional)" style="width:200px">
+          <button class="primary" id="yt_btn" onclick="importarYoutube()">Importar</button>
+        </div>
+        <div id="yt_msg" class="muted" style="margin-top:6px"></div>
+      </div>
       <div id="chrome_aviso" style="margin:0 0 12px"></div>
       <p style="margin-top:0"><b>Sin API ni Premium:</b> se lee directamente la página de la playlist con un botón para tu barra de marcadores. El mismo botón funciona en <b>Spotify, Amazon Music, Deezer, YouTube Music, Apple Music, SoundCloud, Tidal, Beatport, Billboard y 1001Tracklists</b>.</p>
       <ol style="line-height:1.9">
@@ -771,6 +781,16 @@ async function guardarSpotify(){
 }
 async function irADescargas(archivo){
   await cargarListas(); $("lista").value = archivo; showTab("desc"); await cargar();
+}
+async function importarYoutube(){
+  const url = $("yt_url").value.trim(); if (!url) return;
+  $("yt_btn").disabled = true; $("yt_msg").textContent = "Leyendo la lista de YouTube… (las listas largas tardan unos segundos)";
+  let r; try { r = await api("/api/importar_youtube", {url, nombre:$("yt_nombre").value}); } catch(e) { r = {error:"Esta función necesita reiniciar SoulDJ."}; }
+  $("yt_btn").disabled = false;
+  if (r.error){ $("yt_msg").innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+  $("yt_msg").innerHTML = `<span class="ok">✔ ${r.n} temas importados en ${esc(r.archivo)}</span>`;
+  $("yt_url").value = ""; $("yt_nombre").value = "";
+  irADescargas(r.archivo);
 }
 async function importarSpotify(){
   $("sp_msg").textContent = "Leyendo la lista de Spotify…";

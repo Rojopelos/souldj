@@ -86,6 +86,7 @@
   <div class="s" id="ayuda_man" style="font-size:12.5px;color:var(--muted);margin-top:6px">Se busca en el ordenador y descarga sola la mejor versión.</div>
   <div id="libre"></div>
 </div>
+<audio id="aud" preload="none" onended="SUENA.id=null; cargar()" onpause="cargar()" onplay="cargar()"></audio>
 <h3 id="h_baj">Descargando ahora</h3>
 <div class="card" id="bajando"><div class="vacio">—</div></div>
 
@@ -100,6 +101,7 @@
 
 <script>
 // Código de acceso: llega en la dirección del QR; se guarda en el móvil y se quita de la barra.
+const SUENA = {id:null};
 const KEY = (()=>{
   let k = new URLSearchParams(location.search).get("k") || "";
   try { if (k) localStorage.setItem("souldj_k", k); else k = localStorage.getItem("souldj_k") || ""; } catch(e) {}
@@ -118,7 +120,7 @@ const KEY = (()=>{
     "Búsqueda manual":"Manual search", "Artista - Título":"Artist - Title", "Se busca en el ordenador y descarga sola la mejor versión.":"It is searched on the computer and the best version downloads by itself.",
     "Añadida a la búsqueda manual":"Added to manual search", "descargado":"downloaded", "en cola":"queued", "buscando":"searching", "descargando":"downloading",
     "pendiente":"pending", "error":"error", "no encontrado":"not found", "sin original":"no original", "solo versiones":"versions only", "encontrado":"found",
-    "Buscar otra vez":"Search again", "Quitar de la lista":"Remove from the list",
+    "Buscar otra vez":"Search again", "Escuchar en el móvil":"Listen on the phone", "Quitar de la lista":"Remove from the list",
     "↻":"↻", "No hay temas pendientes.":"No pending tracks.", "temas en cola":"tracks queued", "Trabajando":"Working", "En reposo":"Idle", "y":"and", "más":"more"
   };
   let LANG = localStorage.getItem("souldj_lang_m") || (/^es\b/i.test(navigator.language) ? "es" : "en");
@@ -175,6 +177,7 @@ const KEY = (()=>{
     $("libre").innerHTML = (D.libre || []).map(l => `<div class="item row"><div class="t"><div class="t">${esc(l.f || l.t)}</div>
         <div class="s"><span class="st ${cls(l.s)}">${esc(T(l.s))}${l.s === "descargando" && l.p != null ? " · " + l.p + "%" : ""}</span>${l.e ? ` <span style="color:var(--err)">${esc(l.e)}</span>` : ""}</div></div>
         ${parada(l.s) ? `<button class="mini" title="${T("Buscar otra vez")}" onclick="accion('/api/reintentar', {id:${l.id}, auto:false}, '↻')">↻</button>` : ""}
+        ${l.s === "descargado" && l.f ? `<button class="mini" style="${SUENA.id === l.id ? "background:var(--acc);color:#06121d;border-color:var(--acc)" : ""}" title="${T("Escuchar en el móvil")}" onclick="escuchar(${l.id})">${SUENA.id === l.id && !$("aud").paused ? "❚❚" : "▶"}</button>` : ""}
         <button class="mini" title="${T("Quitar de la lista")}" onclick="accion('/api/quitar_libre', {id:${l.id}}, '✕')">✕</button></div>`).join("");
   }
 
@@ -184,6 +187,13 @@ const KEY = (()=>{
       toast(msg);
     } catch(e) { toast("Sin conexión con SoulDJ: ¿está encendido el ordenador?"); }
     setTimeout(cargar, 400);
+  }
+  // ▶ escuchar en el móvil una búsqueda manual ya descargada (el archivo llega desde el ordenador)
+  function escuchar(id){
+    const a = $("aud");
+    if (SUENA.id === id) { a.paused ? a.play().catch(()=>{}) : a.pause(); }
+    else { SUENA.id = id; a.src = "/audio/" + id + "?k=" + encodeURIComponent(KEY); a.play().catch(()=>{}); }
+    cargar();
   }
   async function buscarManual(){
     const q = $("q").value.trim(); if (!q) return;

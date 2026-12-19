@@ -1,3 +1,7 @@
+### Novedades 1.6.5 · What's new
+
+- Móvil: ▶ para escuchar en el propio móvil las búsquedas manuales ya descargadas · Phone: ▶ to listen on the phone to manual searches that finished downloading.
+
 ### Novedades 1.6.4 · What's new
 
 - Búsqueda manual: ▶, 📁, ➕ y ✕ juntos en una fila y el botón de versiones debajo · Manual search: ▶, 📁, ➕ and ✕ together on one row with the versions button below.
